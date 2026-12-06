@@ -323,6 +323,11 @@ int main(void) {
         printf("Video initialization failed.\n");
         return 1;
     }
+    /* The OpenOrbis Scene2D helper does not initialize its active buffer index.
+       Select buffer 0 before the first draw; otherwise DrawPixel may write to
+       an undefined framebuffer and the TV UI can remain blank. */
+    scene->SetActiveFrameBuffer(0);
+    scene->FrameBufferFill((Color){ 3, 12, 37 });
     Controller *controller = new Controller();
     if (!controller->Init(-1)) {
         printf("Controller initialization failed.\n");
