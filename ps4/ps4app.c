@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
+#include <orbis/MsgDialog.h>
 #include "../branding.h"
 
 #define MAX_DEPTH 8
@@ -143,8 +144,40 @@ static void audit_storage_mounts(void) {
     printf("This checks mount access and free-space metadata only; it is not a SMART/bad-sector test.\n");
     for (int i = 0; mounts[i]; ++i) report_filesystem(mounts[i]);
 }
+/* Native PS4 developer-information dialog, separate from the audit output. */
+static void show_developer_window(void) {
+    OrbisMsgDialogParam param;
+    OrbisMsgDialogUserMessageParam user;
+    OrbisMsgDialogResult result;
+    char message[256];
+    memset(&param, 0, sizeof(param));
+    memset(&user, 0, sizeof(user));
+    memset(&result, 0, sizeof(result));
+    snprintf(message, sizeof(message),
+             "PS4 SMART CLEANER\n\nDeveloper: %s\nContact: %s\n\nSafe private cache cleaner",
+             APP_DEVELOPER_NAME, APP_DEVELOPER_PHONE);
+    user.buttonType = ORBIS_MSG_DIALOG_BUTTON_TYPE_OK;
+    user.msg = message;
+    param.baseParam.size = sizeof(param);
+    param.baseParam.magic = ORBIS_COMMON_DIALOG_MAGIC_NUMBER;
+    param.size = sizeof(param);
+    param.mode = ORBIS_MSG_DIALOG_MODE_USER_MSG;
+    param.userMsgParam = &user;
+    if (sceMsgDialogInitialize() != 0) return;
+    if (sceMsgDialogOpen(&param) == 0) {
+        while (sceMsgDialogGetStatus() == ORBIS_COMMON_DIALOG_STATUS_RUNNING) {
+            sceMsgDialogUpdateStatus();
+            usleep(100000);
+        }
+        sceMsgDialogGetResult(&result);
+        sceMsgDialogClose();
+    }
+    sceMsgDialogTerminate();
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
+    show_developer_window();
     printf("\n====================================\n");
     printf("       PS4 SMART CLEANER\n");
     printf("       SAFE PRIVATE CACHE CLEANER\n");
