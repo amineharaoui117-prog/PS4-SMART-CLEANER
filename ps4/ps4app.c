@@ -290,3 +290,5 @@ int main(void) {
     printf("System/game cache and disk repair are not attempted; protected data remains untouched.\n");
     return 0;
 }
+
+/* Build trigger: runtime dialog-loader validation. */
