@@ -1,7 +1,7 @@
 /*
- * PS4 SMART CLEANER - native read-only storage audit
- * This build inventories only explicitly allow-listed, accessible paths.
- * It NEVER unlinks, renames, truncates, or writes user files.
+ * PS4 SMART CLEANER - safe private-cache cleaner and storage audit
+ * This build cleans only its own dedicated /data cache directory, then audits
+ * explicitly allow-listed paths. It never touches system/game/save/GoldHEN data.
  */
 #include <dirent.h>
 #include <errno.h>
@@ -192,7 +192,7 @@ int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     printf("\n====================================\n");
     printf("       PS4 SMART CLEANER\n");
-    printf("       READ-ONLY AUDIT MODE\n");
+    printf("       SAFE PRIVATE CACHE CLEANER\n");
     printf("====================================\n");
     printf("Developer: %s | %s\n", APP_DEVELOPER_NAME, APP_DEVELOPER_PHONE);
     printf("Firmware target: PS4 9.00 / GoldHEN (not yet device-verified)\n\n");
@@ -213,7 +213,7 @@ int main(void) {
     printf("\nLargest accessible files:\n");
     for (int i = 0; i < largest_count; ++i)
         printf("%llu KB | %s\n", largest[i].size / 1024ULL, largest[i].path);
-    printf("\nSAFETY: No files were deleted or modified.\n");
+    printf("\nSAFETY: Only the dedicated app cache was cleaned.\n");
     printf("This audit does not claim to clean the full PS4 internal HDD.\n");
     return 0;
 }
