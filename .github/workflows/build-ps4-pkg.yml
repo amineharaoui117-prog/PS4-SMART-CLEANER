@@ -84,7 +84,7 @@ jobs:
           # Use the left branded panel (cleaner emblem and product title), not the old generic icon.
           icon = source.crop((240, 180, 800, 740)).resize((512, 512), getattr(Image, "Resampling", Image).LANCZOS)
           d = ImageDraw.Draw(icon)
-          d.rounded_rectangle((5, 5, 506, 506), radius=34, outline="#00d9ff", width=8)
+          d.rectangle((5, 5, 506, 506), outline="#00d9ff", width=8)
           Path("build/ps4app/sce_sys").mkdir(parents=True, exist_ok=True)
           icon.save("build/ps4app/sce_sys/icon0.png", format="PNG", optimize=True)
           assert Image.open("build/ps4app/sce_sys/icon0.png").size == (512, 512)
