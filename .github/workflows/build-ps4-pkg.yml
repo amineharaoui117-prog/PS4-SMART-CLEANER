@@ -42,7 +42,8 @@ jobs:
             exit 1
           fi
           test -d "$SDK_ROOT/bin/linux"
-          test -d "$SDK_ROOT/bin/data"
+          test -f "$SDK_ROOT/bin/linux/create-fself"
+          test -f "$SDK_ROOT/bin/linux/create-gp4"
           echo "OO_PS4_TOOLCHAIN=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/bin" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/bin/linux" >> "$GITHUB_PATH"
