@@ -1,5 +1,5 @@
 name: Build PS4 SMART CLEANER safe cache and storage audit PKG
-# Re-run build after runtime MsgDialog symbol-resolution fix.
+# Final branded PKG build: verify icon staging and compiled developer branding.
 
 on:
   workflow_dispatch:
