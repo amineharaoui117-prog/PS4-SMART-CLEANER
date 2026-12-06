@@ -147,9 +147,13 @@ static void audit_storage_mounts(void) {
     for (int i = 0; mounts[i]; ++i) report_filesystem(mounts[i]);
 }
 /* Native PS4 developer-information dialog.
- * Dialog functions are resolved at runtime because OpenOrbis v0.5.4 does not
- * provide linkable MsgDialog stubs in this build environment.
+ * Sysmodule entry points are resolved from libSceSysmodule at runtime:
+ * OpenOrbis v0.5.4 declares these APIs but ships no linkable Sysmodule stubs.
  */
+typedef uint32_t (*SysLoadInternalFn)(OrbisSysModuleInternal);
+typedef int32_t (*SysLoadFn)(OrbisSysModule);
+typedef int32_t (*SysUnloadInternalFn)(OrbisSysModuleInternal);
+typedef int32_t (*SysUnloadFn)(OrbisSysModule);
 typedef int32_t (*DialogInitFn)(void);
 typedef int32_t (*DialogOpenFn)(const OrbisMsgDialogParam *);
 typedef OrbisCommonDialogStatus (*DialogStatusFn)(void);
@@ -187,6 +191,11 @@ static int resolve_dialog_symbol(int module, const char *name, void *target, siz
 static void show_developer_window(void) {
     int common_owned = 0, message_owned = 0;
     int common_module, message_module;
+    int32_t sysmodule_module;
+    SysLoadInternalFn sys_load_internal = NULL;
+    SysLoadFn sys_load = NULL;
+    SysUnloadInternalFn sys_unload_internal = NULL;
+    SysUnloadFn sys_unload = NULL;
     DialogInitFn common_init = NULL, dialog_init = NULL;
     DialogOpenFn dialog_open = NULL;
     DialogStatusFn dialog_status = NULL;
@@ -199,9 +208,23 @@ static void show_developer_window(void) {
     OrbisMsgDialogResult result;
     char message[256];
 
+    /* OpenOrbis v0.5.4 has declarations but no libSceSysmodule.a stubs.
+       Load the system PRX through libkernel and resolve its exported APIs. */
+    sysmodule_module = (int32_t)sceKernelLoadStartModule(
+        "libSceSysmodule.sprx", 0, NULL, 0, NULL, NULL);
+    if (sysmodule_module < 0) return;
+    if (resolve_dialog_symbol(sysmodule_module, "sceSysmoduleLoadModuleInternal",
+                              &sys_load_internal, sizeof(sys_load_internal)) != 0 ||
+        resolve_dialog_symbol(sysmodule_module, "sceSysmoduleLoadModule",
+                              &sys_load, sizeof(sys_load)) != 0 ||
+        resolve_dialog_symbol(sysmodule_module, "sceSysmoduleUnloadModuleInternal",
+                              &sys_unload_internal, sizeof(sys_unload_internal)) != 0 ||
+        resolve_dialog_symbol(sysmodule_module, "sceSysmoduleUnloadModule",
+                              &sys_unload, sizeof(sys_unload)) != 0) return;
+
     common_module = find_loaded_module("libSceCommonDialog");
     if (common_module < 0) {
-        if (sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG) != 0) return;
+        if (sys_load_internal(ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG) != 0) return;
         common_owned = 1;
         common_module = find_loaded_module("libSceCommonDialog");
     }
@@ -211,7 +234,7 @@ static void show_developer_window(void) {
 
     message_module = find_loaded_module("libSceMsgDialog");
     if (message_module < 0) {
-        if (sceSysmoduleLoadModule(ORBIS_SYSMODULE_MESSAGE_DIALOG) != 0) goto cleanup;
+        if (sys_load(ORBIS_SYSMODULE_MESSAGE_DIALOG) != 0) goto cleanup;
         message_owned = 1;
         message_module = find_loaded_module("libSceMsgDialog");
     }
@@ -257,8 +280,8 @@ static void show_developer_window(void) {
     }
 
 cleanup:
-    if (message_owned) sceSysmoduleUnloadModule(ORBIS_SYSMODULE_MESSAGE_DIALOG);
-    if (common_owned) sceSysmoduleUnloadModuleInternal(ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG);
+    if (message_owned) sys_unload(ORBIS_SYSMODULE_MESSAGE_DIALOG);
+    if (common_owned) sys_unload_internal(ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG);
 }
 
 int main(void) {
