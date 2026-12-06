@@ -69,6 +69,9 @@ jobs:
           cp ps4/ps4app.cpp build/ps4app/ps4app/ps4app.cpp
           cp oosdk-source/samples/input/input/controller.cpp build/ps4app/ps4app/controller.cpp
           cp oosdk-source/samples/input/input/controller.h build/ps4app/ps4app/controller.h
+          # Compile the OpenOrbis helper implementations used by the PS4 UI.
+          cp oosdk-source/samples/_common/graphics.cpp build/ps4app/ps4app/graphics.cpp
+          cp oosdk-source/samples/_common/png.cpp build/ps4app/ps4app/png.cpp
           sed -i 's#../../_common/log.h#log.h#' build/ps4app/ps4app/controller.cpp
           mkdir -p build/ps4app/assets/info
           cp ps4/assets/info/developer.txt build/ps4app/assets/info/developer.txt
