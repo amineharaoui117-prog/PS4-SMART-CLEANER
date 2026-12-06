@@ -1,4 +1,5 @@
 name: Build PS4 SMART CLEANER safe cache and storage audit PKG
+# Re-run build after runtime MsgDialog symbol-resolution fix.
 
 on:
   workflow_dispatch:
