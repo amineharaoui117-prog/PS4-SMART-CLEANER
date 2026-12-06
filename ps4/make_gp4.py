@@ -51,7 +51,6 @@ def main():
             child = ET.SubElement(parent, "dir", {"targ_name":dirname})
             emit(child, mapping[dirname])
     emit(rootdir, dirs)
-    ET.indent(root, space="\t")
     ET.ElementTree(root).write("pkg.gp4", encoding="utf-8", xml_declaration=True)
     print("Created GP4 manifest with", len(names), "files and explicit directory tree")
     print(pathlib.Path("pkg.gp4").read_text(encoding="utf-8"))
