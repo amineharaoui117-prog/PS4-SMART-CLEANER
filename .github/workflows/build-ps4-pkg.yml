@@ -18,7 +18,7 @@ jobs:
         run: |
           export DEBIAN_FRONTEND=noninteractive
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git make clang-12 lld-12 llvm-12 libicu66 libssl1.1 tar
+          apt-get install -y --no-install-recommends ca-certificates curl git make python3 clang-12 lld-12 llvm-12 libicu66 libssl1.1 tar
           ln -sf /usr/bin/ld.lld-12 /usr/local/bin/ld.lld
           ln -sf /usr/bin/clang-12 /usr/local/bin/clang
           ln -sf /usr/bin/clang++-12 /usr/local/bin/clang++
