@@ -22,6 +22,51 @@ static unsigned long long file_count, total_bytes, skipped_count;
 static FileEntry largest[MAX_LARGEST];
 static int largest_count;
 
+typedef struct { char extension[16]; unsigned long long files, bytes; } TypeStat;
+static TypeStat type_stats[12];
+static int type_count;
+
+static void record_type(const char *path, unsigned long long size) {
+    const char *base = strrchr(path, '/');
+    const char *dot = strrchr(base ? base + 1 : path, '.');
+    char ext[16] = "no-extension";
+    if (dot && dot[1]) {
+        size_t n = strlen(dot + 1);
+        if (n > sizeof(ext) - 1) n = sizeof(ext) - 1;
+        for (size_t i = 0; i < n; ++i) {
+            char c = dot[1 + i];
+            ext[i] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+        }
+        ext[n] = '\\0';
+    }
+    for (int i = 0; i < type_count; ++i) {
+        if (strcmp(type_stats[i].extension, ext) == 0) {
+            ++type_stats[i].files;
+            type_stats[i].bytes += size;
+            return;
+        }
+    }
+    if (type_count < 12) {
+        snprintf(type_stats[type_count].extension,
+                 sizeof(type_stats[type_count].extension), "%s", ext);
+        type_stats[type_count].files = 1;
+        type_stats[type_count].bytes = size;
+        ++type_count;
+    } else {
+        for (int i = 0; i < type_count; ++i) {
+            if (strcmp(type_stats[i].extension, "other") == 0) {
+                ++type_stats[i].files;
+                type_stats[i].bytes += size;
+                return;
+            }
+        }
+        snprintf(type_stats[type_count - 1].extension,
+                 sizeof(type_stats[type_count - 1].extension), "other");
+        ++type_stats[type_count - 1].files;
+        type_stats[type_count - 1].bytes += size;
+    }
+}
+
 static int is_protected_name(const char *name) {
     /* Never descend into known system/game/save-related directory names. */
     static const char *blocked[] = {
@@ -60,7 +105,7 @@ static void scan_dir(const char *path, int depth) {
         if (S_ISDIR(st.st_mode)) scan_dir(child, depth + 1);
         else if (S_ISREG(st.st_mode)) {
             unsigned long long size = (unsigned long long)st.st_size;
-            ++file_count; total_bytes += size; remember_file(size, child);
+            ++file_count; total_bytes += size; remember_file(size, child); record_type(child, size);
         }
     }
     closedir(dir);
