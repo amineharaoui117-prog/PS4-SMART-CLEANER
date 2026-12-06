@@ -148,7 +148,18 @@ jobs:
           im.save("build/ps4app/assets/images/ui.png",format="PNG",optimize=True)
           PY
           # Use the exact approved interface artwork committed in the repository.
-          cp ps4/assets/images/ui.png build/ps4app/assets/images/ui.png
+          # Match the Scene2D framebuffer exactly: the PS4 UI is drawn 1:1, not auto-scaled.
+          python3 - <<'PY'
+          from PIL import Image
+          source = Image.open("ps4/assets/images/ui.png").convert("RGB")
+          resampling = getattr(Image, "Resampling", Image).LANCZOS
+          fitted = source.resize((1920, 1080), resampling)
+          target = "build/ps4app/assets/images/ui.png"
+          fitted.save(target, format="PNG", optimize=True)
+          check = Image.open(target)
+          assert check.size == (1920, 1080), f"Unexpected UI size: {check.size}"
+          print(f"PS4 UI asset verified: {check.width}x{check.height} (16:9)")
+          PY
           test -s build/ps4app/assets/images/ui.png
       - name: Compile and package
         working-directory: build/ps4app
