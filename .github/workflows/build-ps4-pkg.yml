@@ -84,8 +84,8 @@ jobs:
           lines = p.read_text().splitlines()
           for i, line in enumerate(lines):
               if "create-gp4 -out" in line and "--files" in line:
-                          lines[i] = "\tpython3 make_gp4.py --content-id=$(CONTENT_ID) --files \"$^\""
-                  break
+          lines[i] = '\tpython3 make_gp4.py --content-id=$(CONTENT_ID) --files "$^"'
+          break
           else:
               raise SystemExit("Could not find create-gp4 recipe in Makefile")
           p.write_text("\n".join(lines) + "\n")
