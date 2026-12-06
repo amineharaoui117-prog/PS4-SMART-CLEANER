@@ -64,6 +64,7 @@ jobs:
           cp ps4/make_gp4.py build/ps4app/make_gp4.py
           cp ps4/branding.h build/ps4app/branding.h
           mkdir -p build/ps4app/ps4app
+          rm -f build/ps4app/ps4app/main.cpp
           cp ps4/ps4app.c build/ps4app/ps4app/ps4app.c
           mkdir -p build/ps4app/assets/info
           cp ps4/assets/info/developer.txt build/ps4app/assets/info/developer.txt
