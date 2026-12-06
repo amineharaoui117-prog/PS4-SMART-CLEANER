@@ -18,7 +18,7 @@ jobs:
         run: |
           export DEBIAN_FRONTEND=noninteractive
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git make clang-12 lld-12 libicu66 libssl1.1 tar
+          apt-get install -y --no-install-recommends ca-certificates curl git make libicu66 libssl1.1 tar
       - name: Checkout project
         uses: actions/checkout@v4
       - name: Checkout OpenOrbis source sample
@@ -30,9 +30,13 @@ jobs:
       - name: Install OpenOrbis release toolchain
         run: |
           mkdir -p "$GITHUB_WORKSPACE/oosdk"
-          curl -fL --retry 3 "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/v0.5.4.tar.gz" -o /tmp/oosdk.tar.gz
-          tar -xzf /tmp/oosdk.tar.gz -C "$GITHUB_WORKSPACE/oosdk" bin/data bin/linux include lib scripts LICENSE link.x
+          curl -fL --retry 3 "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o /tmp/oosdk.tar.gz
+          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  /tmp/oosdk.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/oosdk.tar.gz -C "$GITHUB_WORKSPACE/oosdk"
+          test -d "$GITHUB_WORKSPACE/oosdk/bin"
+          test -d "$GITHUB_WORKSPACE/oosdk/bin/linux"
           echo "OO_PS4_TOOLCHAIN=$GITHUB_WORKSPACE/oosdk" >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/oosdk/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/oosdk/bin/linux" >> "$GITHUB_PATH"
       - name: Prepare branded test package from upstream sample
         run: |
