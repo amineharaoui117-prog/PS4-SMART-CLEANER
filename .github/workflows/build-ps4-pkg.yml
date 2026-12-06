@@ -88,10 +88,18 @@ jobs:
           d.line((257, 294, 257, 365), fill="#ffffff", width=22)
           d.line((202, 365, 312, 365), fill="#ffffff", width=22)
           font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-          f1 = ImageFont.truetype(font_path, 34)
-          f2 = ImageFont.truetype(font_path, 22)
-          d.text((256, 410), "PS4 SMART CLEANER", font=f2, fill="white", anchor="mm")
-          d.text((256, 450), "SAFE CACHE TOOL", font=f2, fill="#dbeafe", anchor="mm")
+          # Fit and center both labels explicitly; avoid Pillow anchor differences.
+          for label, y, font_size, color in [
+              ("PS4 SMART CLEANER", 408, 18, "#ffffff"),
+              ("SAFE CACHE TOOL", 446, 16, "#dbeafe"),
+          ]:
+              font = ImageFont.truetype(font_path, font_size)
+              box = d.textbbox((0, 0), label, font=font)
+              text_width = box[2] - box[0]
+              x = (size - text_width) // 2
+              d.text((x, y), label, font=font, fill=color)
+          assert im.size == (512, 512)
+          assert text_width < 420
           Path("build/ps4app/sce_sys").mkdir(parents=True, exist_ok=True)
           im.save("build/ps4app/sce_sys/icon0.png", format="PNG", optimize=True)
           PY
