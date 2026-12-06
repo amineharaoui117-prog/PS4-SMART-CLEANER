@@ -18,7 +18,7 @@ jobs:
         run: |
           export DEBIAN_FRONTEND=noninteractive
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git make libicu66 libssl1.1 tar
+          apt-get install -y --no-install-recommends ca-certificates curl git make clang-12 lld-12 llvm-12 libicu66 libssl1.1 tar
       - name: Checkout project
         uses: actions/checkout@v4
       - name: Checkout OpenOrbis source sample
@@ -33,11 +33,20 @@ jobs:
           curl -fL --retry 3 "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o /tmp/oosdk.tar.gz
           echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  /tmp/oosdk.tar.gz" | sha256sum -c -
           tar -xzf /tmp/oosdk.tar.gz -C "$GITHUB_WORKSPACE/oosdk"
-          test -d "$GITHUB_WORKSPACE/oosdk/bin"
-          test -d "$GITHUB_WORKSPACE/oosdk/bin/linux"
-          echo "OO_PS4_TOOLCHAIN=$GITHUB_WORKSPACE/oosdk" >> "$GITHUB_ENV"
-          echo "$GITHUB_WORKSPACE/oosdk/bin" >> "$GITHUB_PATH"
-          echo "$GITHUB_WORKSPACE/oosdk/bin/linux" >> "$GITHUB_PATH"
+          echo "Extracted archive top-level entries:"
+          tar -tzf /tmp/oosdk.tar.gz | sed -n '1,25p'
+          SDK_ROOT="$(find "$GITHUB_WORKSPACE/oosdk" -name link.x -type f -printf '%h\n' | head -n 1)"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "Could not locate link.x; extracted files:"
+            find "$GITHUB_WORKSPACE/oosdk" -maxdepth 4 -type d -print
+            exit 1
+          fi
+          test -d "$SDK_ROOT/bin/linux"
+          test -d "$SDK_ROOT/bin/data"
+          echo "OO_PS4_TOOLCHAIN=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/bin/linux" >> "$GITHUB_PATH"
+          echo "OpenOrbis SDK root: $SDK_ROOT"
       - name: Prepare branded test package from upstream sample
         run: |
           mkdir -p build
