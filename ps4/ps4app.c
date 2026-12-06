@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
+#include "branding.h"
 
 #define MAX_DEPTH 8
 #define MAX_FILES 100000
@@ -79,7 +80,7 @@ int main(void) {
     printf("       PS4 SMART CLEANER\n");
     printf("       READ-ONLY AUDIT MODE\n");
     printf("====================================\n");
-    printf("Developer: %s\n", "Haraoui Ibrahim");
+    printf("Developer: %s | %s\n", APP_DEVELOPER_NAME, APP_DEVELOPER_PHONE);
     printf("Firmware target: PS4 9.00 / GoldHEN (not yet device-verified)\n\n");
     report_filesystem("/");
     /* Only scan the app sandbox. No broad scan of system, game, or save mounts. */
