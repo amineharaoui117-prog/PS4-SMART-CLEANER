@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "ps4/**"
+      - "src/branding.h"
       - ".github/workflows/build-ps4-pkg.yml"
 
 jobs:
@@ -41,7 +41,7 @@ jobs:
           sed -i 's/^TITLE       :=.*/TITLE       := PS4 SMART CLEANER - TEST BUILD/' build/ps4app/Makefile
           sed -i 's/^TITLE_ID    :=.*/TITLE_ID    := CLNR00001/' build/ps4app/Makefile
           sed -i 's/^CONTENT_ID  :=.*/CONTENT_ID  := IV0000-CLNR00001_00-PS4SMARTCLEANER000/' build/ps4app/Makefile
-          cp ps4/branding.h build/ps4app/branding.h
+          cp src/branding.h build/ps4app/branding.h
       - name: Compile and package
         working-directory: build/ps4app
         run: |
