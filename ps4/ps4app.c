@@ -41,64 +41,40 @@ static void record_type(const char *path, unsigned long long size) {
     }
     for (int i = 0; i < type_count; ++i) {
         if (strcmp(type_stats[i].extension, ext) == 0) {
-            ++type_stats[i].files;
-            type_stats[i].bytes += size;
-            return;
+            ++type_stats[i].files; type_stats[i].bytes += size; return;
         }
     }
     if (type_count < 12) {
-        snprintf(type_stats[type_count].extension,
-                 sizeof(type_stats[type_count].extension), "%s", ext);
-        type_stats[type_count].files = 1;
-        type_stats[type_count].bytes = size;
-        ++type_count;
+        snprintf(type_stats[type_count].extension, sizeof(type_stats[type_count].extension), "%s", ext);
+        type_stats[type_count].files = 1; type_stats[type_count].bytes = size; ++type_count;
     } else {
-        for (int i = 0; i < type_count; ++i) {
-            if (strcmp(type_stats[i].extension, "other") == 0) {
-                ++type_stats[i].files;
-                type_stats[i].bytes += size;
-                return;
-            }
+        for (int i = 0; i < type_count; ++i) if (strcmp(type_stats[i].extension, "other") == 0) {
+            ++type_stats[i].files; type_stats[i].bytes += size; return;
         }
-        snprintf(type_stats[type_count - 1].extension,
-                 sizeof(type_stats[type_count - 1].extension), "other");
-        ++type_stats[type_count - 1].files;
-        type_stats[type_count - 1].bytes += size;
+        snprintf(type_stats[type_count - 1].extension, sizeof(type_stats[type_count - 1].extension), "other");
+        ++type_stats[type_count - 1].files; type_stats[type_count - 1].bytes += size;
     }
 }
-
 static int is_protected_name(const char *name) {
-    /* Never descend into known system/game/save-related directory names. */
-    static const char *blocked[] = {
-        "system", "user", "app", "savedata", "save_data",
-        "GoldHEN", "goldhen", "addcont", "patch", "trophy",
-        "sce_sys", NULL
-    };
-    for (int i = 0; blocked[i]; ++i)
-        if (strcmp(name, blocked[i]) == 0) return 1;
+    static const char *blocked[] = {"system","user","app","savedata","save_data","GoldHEN","goldhen","addcont","patch","trophy","sce_sys",NULL};
+    for (int i = 0; blocked[i]; ++i) if (strcmp(name, blocked[i]) == 0) return 1;
     return 0;
 }
 static void remember_file(unsigned long long size, const char *path) {
     int pos = largest_count;
     if (pos == MAX_LARGEST && size <= largest[pos-1].size) return;
-    if (pos == MAX_LARGEST) --pos;
-    else ++largest_count;
-    while (pos > 0 && largest[pos-1].size < size) {
-        largest[pos] = largest[pos-1]; --pos;
-    }
-    largest[pos].size = size;
-    snprintf(largest[pos].path, sizeof(largest[pos].path), "%s", path);
+    if (pos == MAX_LARGEST) --pos; else ++largest_count;
+    while (pos > 0 && largest[pos-1].size < size) { largest[pos] = largest[pos-1]; --pos; }
+    largest[pos].size = size; snprintf(largest[pos].path, sizeof(largest[pos].path), "%s", path);
 }
 static void scan_dir(const char *path, int depth) {
     if (depth > MAX_DEPTH || file_count >= MAX_FILES) { ++skipped_count; return; }
-    DIR *dir = opendir(path);
-    if (!dir) { ++skipped_count; return; }
+    DIR *dir = opendir(path); if (!dir) { ++skipped_count; return; }
     struct dirent *entry;
     while ((entry = readdir(dir)) != NULL && file_count < MAX_FILES) {
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
         if (is_protected_name(entry->d_name)) { ++skipped_count; continue; }
-        char child[1024];
-        int n = snprintf(child, sizeof(child), "%s/%s", path, entry->d_name);
+        char child[1024]; int n = snprintf(child, sizeof(child), "%s/%s", path, entry->d_name);
         if (n < 0 || (size_t)n >= sizeof(child)) { ++skipped_count; continue; }
         struct stat st;
         if (lstat(child, &st) != 0 || S_ISLNK(st.st_mode)) { ++skipped_count; continue; }
@@ -110,75 +86,44 @@ static void scan_dir(const char *path, int depth) {
     }
     closedir(dir);
 }
-
-/*
- * Clean only this application's private cache directory under /data.
- * Never follows symlinks and never touches game, save, system or GoldHEN paths.
- */
 #define OWN_CACHE_PARENT "/data/PS4-SMART-CLEANER"
-#define OWN_CACHE_PATH   "/data/PS4-SMART-CLEANER/cache"
-#define CLEAN_MAX_DEPTH  6
-#define CLEAN_MAX_FILES  10000
+#define OWN_CACHE_PATH "/data/PS4-SMART-CLEANER/cache"
+#define CLEAN_MAX_DEPTH 6
+#define CLEAN_MAX_FILES 10000
 static unsigned long long cleaned_bytes, cleaned_files, clean_skipped;
-
 static int ensure_owned_cache(void) {
     struct stat st;
-    if (lstat("/data", &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode))
-        return 0;
+    if (lstat("/data", &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) return 0;
     if (mkdir(OWN_CACHE_PARENT, 0700) != 0 && errno != EEXIST) return 0;
-    if (lstat(OWN_CACHE_PARENT, &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode))
-        return 0;
+    if (lstat(OWN_CACHE_PARENT, &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) return 0;
     if (mkdir(OWN_CACHE_PATH, 0700) != 0 && errno != EEXIST) return 0;
-    if (lstat(OWN_CACHE_PATH, &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode))
-        return 0;
+    if (lstat(OWN_CACHE_PATH, &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) return 0;
     return 1;
 }
-
 static void clean_owned_cache_dir(const char *path, int depth) {
-    if (depth > CLEAN_MAX_DEPTH || cleaned_files >= CLEAN_MAX_FILES) {
-        ++clean_skipped;
-        return;
-    }
-    DIR *dir = opendir(path);
-    if (!dir) { ++clean_skipped; return; }
+    if (depth > CLEAN_MAX_DEPTH || cleaned_files >= CLEAN_MAX_FILES) { ++clean_skipped; return; }
+    DIR *dir = opendir(path); if (!dir) { ++clean_skipped; return; }
     struct dirent *entry;
     while ((entry = readdir(dir)) != NULL && cleaned_files < CLEAN_MAX_FILES) {
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
-        char child[1024];
-        int n = snprintf(child, sizeof(child), "%s/%s", path, entry->d_name);
+        char child[1024]; int n = snprintf(child, sizeof(child), "%s/%s", path, entry->d_name);
         if (n < 0 || (size_t)n >= sizeof(child)) { ++clean_skipped; continue; }
         struct stat st;
-        if (lstat(child, &st) != 0 || S_ISLNK(st.st_mode)) {
-            ++clean_skipped;
-            continue;
-        }
-        if (S_ISDIR(st.st_mode)) {
-            clean_owned_cache_dir(child, depth + 1);
-            if (rmdir(child) != 0) ++clean_skipped;
-        } else if (S_ISREG(st.st_mode)) {
+        if (lstat(child, &st) != 0 || S_ISLNK(st.st_mode)) { ++clean_skipped; continue; }
+        if (S_ISDIR(st.st_mode)) { clean_owned_cache_dir(child, depth + 1); if (rmdir(child) != 0) ++clean_skipped; }
+        else if (S_ISREG(st.st_mode)) {
             unsigned long long size = (unsigned long long)st.st_size;
-            if (unlink(child) == 0) {
-                cleaned_bytes += size;
-                ++cleaned_files;
-            } else ++clean_skipped;
-        } else {
-            ++clean_skipped;
-        }
+            if (unlink(child) == 0) { cleaned_bytes += size; ++cleaned_files; } else ++clean_skipped;
+        } else ++clean_skipped;
     }
     closedir(dir);
 }
-
 static void clean_private_cache(void) {
-    if (!ensure_owned_cache()) {
-        printf("Private cache unavailable; no files changed.\n");
-        return;
-    }
+    if (!ensure_owned_cache()) { printf("Private cache unavailable; no files changed.\n"); return; }
     clean_owned_cache_dir(OWN_CACHE_PATH, 0);
-    printf("Private app cache cleaned: %llu files, %llu KB released.\n",
-           cleaned_files, cleaned_bytes / 1024ULL);
+    printf("Private app cache cleaned: %llu files, %llu KB released.\n", cleaned_files, cleaned_bytes / 1024ULL);
     printf("Skipped entries: %llu. Scope: %s only.\n", clean_skipped, OWN_CACHE_PATH);
 }
-
 static void report_filesystem(const char *path) {
     struct statvfs v;
     if (statvfs(path, &v) == 0) {
@@ -188,21 +133,15 @@ static void report_filesystem(const char *path) {
         unsigned long long used_pct = total ? (used * 100ULL) / total : 0;
         printf("[OK] Mount readable: %s\n", path);
         printf("     Capacity: %llu MB | Used: %llu MB (%llu%%) | Available: %llu MB%s\n",
-               total / 1048576ULL, used / 1048576ULL, used_pct,
-               freeb / 1048576ULL, (v.f_flag & ST_RDONLY) ? " | READ-ONLY" : "");
-    } else {
-        printf("[SKIP] Mount unavailable: %s (errno %d)\n", path, errno);
-    }
+               total / 1048576ULL, used / 1048576ULL, used_pct, freeb / 1048576ULL,
+               (v.f_flag & ST_RDONLY) ? " | READ-ONLY" : "");
+    } else printf("[SKIP] Mount unavailable: %s (errno %d)\n", path, errno);
 }
-
 static void audit_storage_mounts(void) {
-    static const char *mounts[] = {
-        "/", "/data", "/user", "/mnt/sandbox", "/mnt/usb0", "/mnt/usb1", NULL
-    };
+    static const char *mounts[] = {"/","/data","/user","/mnt/sandbox","/mnt/usb0","/mnt/usb1",NULL};
     printf("\nRead-only storage and filesystem check\n");
     printf("This checks mount access and free-space metadata only; it is not a SMART/bad-sector test.\n");
-    for (int i = 0; mounts[i]; ++i)
-        report_filesystem(mounts[i]);
+    for (int i = 0; mounts[i]; ++i) report_filesystem(mounts[i]);
 }
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -210,25 +149,24 @@ int main(void) {
     printf("       PS4 SMART CLEANER\n");
     printf("       SAFE PRIVATE CACHE CLEANER\n");
     printf("====================================\n");
-    printf("Developer: %s | %s\n", APP_DEVELOPER_NAME, APP_DEVELOPER_PHONE);
+    printf("DEVELOPER / CONTACT\n");
+    printf("------------------------------\n");
+    printf("Name : %s\n", APP_DEVELOPER_NAME);
+    printf("Phone: %s\n", APP_DEVELOPER_PHONE);
+    printf("------------------------------\n");
     printf("Firmware target: PS4 9.00 / GoldHEN (not yet device-verified)\n\n");
     clean_private_cache();
     audit_storage_mounts();
-    /* Only scan the app sandbox. No broad scan of system, game, or save mounts. */
     if (access("/mnt/sandbox", R_OK | X_OK) == 0) {
-        printf("\nScanning accessible application sandbox...\n");
-        scan_dir("/mnt/sandbox", 0);
+        printf("\nScanning accessible application sandbox...\n"); scan_dir("/mnt/sandbox", 0);
     } else printf("\nApplication sandbox is not accessible to this process.\n");
-    printf("\nAudit summary\nFiles inspected: %llu\nData size: %llu MB\n",
-           file_count, total_bytes / 1048576ULL);
+    printf("\nAudit summary\nFiles inspected: %llu\nData size: %llu MB\n", file_count, total_bytes / 1048576ULL);
     printf("Skipped/inaccessible/protected entries: %llu\n", skipped_count);
     printf("\nFile type summary (up to 12 groups):\n");
     for (int i = 0; i < type_count; ++i)
-        printf(".%s | %llu files | %llu MB\n", type_stats[i].extension,
-               type_stats[i].files, type_stats[i].bytes / 1048576ULL);
+        printf(".%s | %llu files | %llu MB\n", type_stats[i].extension, type_stats[i].files, type_stats[i].bytes / 1048576ULL);
     printf("\nLargest accessible files:\n");
-    for (int i = 0; i < largest_count; ++i)
-        printf("%llu KB | %s\n", largest[i].size / 1024ULL, largest[i].path);
+    for (int i = 0; i < largest_count; ++i) printf("%llu KB | %s\n", largest[i].size / 1024ULL, largest[i].path);
     printf("\nSAFETY: Only the dedicated app cache was cleaned.\n");
     printf("System/game cache and disk repair are not attempted; protected data remains untouched.\n");
     return 0;
