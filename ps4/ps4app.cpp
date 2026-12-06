@@ -287,7 +287,7 @@ cleanup:
 static void show_developer_window(void) {
     char text[256];
     snprintf(text, sizeof(text),
-             "PS4 SMART CLEANER\\n\\nDeveloper: %s\\nContact: %s\\n\\nSafe private cache cleaner",
+             "PS4 SMART CLEANER\n\nDeveloper: %s\nContact: %s\n\nSafe private cache cleaner",
              APP_DEVELOPER_NAME, APP_DEVELOPER_PHONE);
     show_message_window(text);
 }
@@ -297,6 +297,7 @@ static void show_developer_window(void) {
 #include "graphics.h"
 #include "png.h"
 #include "controller.h"
+#include "log.h"
 
 std::stringstream debugLogStream;
 static int frameID = 0;
@@ -319,12 +320,12 @@ int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     Scene2D *scene = new Scene2D(1920, 1080, 4);
     if (!scene->Init(0xC000000, 2)) {
-        printf("Video initialization failed.\\n");
+        printf("Video initialization failed.\n");
         return 1;
     }
     Controller *controller = new Controller();
     if (!controller->Init(-1)) {
-        printf("Controller initialization failed.\\n");
+        printf("Controller initialization failed.\n");
         return 1;
     }
     PNG *background = new PNG("/app0/assets/images/ui.png");
@@ -348,14 +349,14 @@ int main(void) {
                 clean_private_cache();
                 char result[256];
                 snprintf(result, sizeof(result),
-                         "Private cache cleanup finished.\\nFiles removed: %llu\\nSpace released: %llu KB\\nSkipped: %llu\\nOnly the app-owned cache was touched.",
+                         "Private cache cleanup finished.\nFiles removed: %llu\nSpace released: %llu KB\nSkipped: %llu\nOnly the app-owned cache was touched.",
                          cleaned_files, cleaned_bytes / 1024ULL, clean_skipped);
                 show_message_window(result);
             } else if (selected == 1) {
                 audit_storage_mounts();
-                show_message_window("Storage audit completed.\\nRead-only filesystem capacity and free-space metadata only.\\nNo SMART test, bad-sector scan, or disk repair was performed.");
+                show_message_window("Storage audit completed.\nRead-only filesystem capacity and free-space metadata only.\nNo SMART test, bad-sector scan, or disk repair was performed.");
             } else if (selected == 2) {
-                show_message_window("Performance information\\nThis version does not change system settings or game data.\\nUse the safe cache cleaner and read-only storage audit only.");
+                show_message_window("Performance information\nThis version does not change system settings or game data.\nUse the safe cache cleaner and read-only storage audit only.");
             } else if (selected == 3) {
                 show_developer_window();
             } else {
