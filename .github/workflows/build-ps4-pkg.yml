@@ -58,9 +58,10 @@ jobs:
           sed -i 's/^TITLE       :=.*/TITLE       := PS4 SMART CLEANER - TEST BUILD/' build/ps4app/Makefile
           sed -i 's/^TITLE_ID    :=.*/TITLE_ID    := CLNR00001/' build/ps4app/Makefile
           sed -i 's/^CONTENT_ID  :=.*/CONTENT_ID  := IV0000-CLNR00001_00-PS4SMARTCLEANER000/' build/ps4app/Makefile
-          # Keep the required sce_sys/about directory in the GP4 filesystem tree.
+          # Keep required package directories and metadata files present.
           mkdir -p build/ps4app/sce_sys/about
           printf '\\0' > build/ps4app/sce_sys/about/right.sprx
+          cp ps4/make_gp4.py build/ps4app/make_gp4.py
           cp ps4/branding.h build/ps4app/branding.h
           mkdir -p build/ps4app/ps4app
           cat > build/ps4app/ps4app/ps4app.c <<'EOF'
@@ -75,6 +76,9 @@ jobs:
       - name: Compile and package
         working-directory: build/ps4app
         run: |
+          # Replace the upstream create-gp4 call: build an explicit nested
+          # <rootdir> tree so PkgTool.Core can resolve sce_sys and subfolders.
+          sed -i 's|$(TOOLCHAIN)/bin/$(CDIR)/create-gp4 -out \$@ --content-id=$(CONTENT_ID) --files "\$\^"|python3 make_gp4.py --content-id=$(CONTENT_ID) --files "\$^"|' Makefile
           make
           test -s IV0000-CLNR00001_00-PS4SMARTCLEANER000.pkg
       - name: Publish test PKG artifact
