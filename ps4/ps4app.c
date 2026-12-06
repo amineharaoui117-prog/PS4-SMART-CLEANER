@@ -136,6 +136,10 @@ int main(void) {
     printf("\nAudit summary\nFiles inspected: %llu\nData size: %llu MB\n",
            file_count, total_bytes / 1048576ULL);
     printf("Skipped/inaccessible/protected entries: %llu\n", skipped_count);
+    printf("\nFile type summary (up to 12 groups):\n");
+    for (int i = 0; i < type_count; ++i)
+        printf(".%s | %llu files | %llu MB\n", type_stats[i].extension,
+               type_stats[i].files, type_stats[i].bytes / 1048576ULL);
     printf("\nLargest accessible files:\n");
     for (int i = 0; i < largest_count; ++i)
         printf("%llu KB | %s\n", largest[i].size / 1024ULL, largest[i].path);
