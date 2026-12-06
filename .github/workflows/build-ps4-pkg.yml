@@ -1,4 +1,4 @@
-name: Build PS4 test PKG
+name: Build PS4 SMART CLEANER read-only audit PKG
 
 on:
   workflow_dispatch:
@@ -51,11 +51,11 @@ jobs:
           echo "$SDK_ROOT/bin" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/bin/linux" >> "$GITHUB_PATH"
           echo "OpenOrbis SDK root: $SDK_ROOT"
-      - name: Prepare branded test package from upstream sample
+      - name: Prepare native read-only audit package from upstream sample
         run: |
           mkdir -p build
           cp -a oosdk-source/samples/hello_world build/ps4app
-          sed -i 's/^TITLE       :=.*/TITLE       := PS4 SMART CLEANER - TEST BUILD/' build/ps4app/Makefile
+          sed -i 's/^TITLE       :=.*/TITLE       := PS4 SMART CLEANER - READ ONLY/' build/ps4app/Makefile
           sed -i 's/^TITLE_ID    :=.*/TITLE_ID    := CLNR00001/' build/ps4app/Makefile
           sed -i 's/^CONTENT_ID  :=.*/CONTENT_ID  := IV0000-CLNR00001_00-PS4CLEANER000000/' build/ps4app/Makefile
           # Keep required package directories and metadata files present.
@@ -64,13 +64,7 @@ jobs:
           cp ps4/make_gp4.py build/ps4app/make_gp4.py
           cp ps4/branding.h build/ps4app/branding.h
           mkdir -p build/ps4app/ps4app
-          cat > build/ps4app/ps4app/ps4app.c <<'EOF'
-          #include <stdio.h>
-          int main(void) {
-              printf("PS4 SMART CLEANER - TEST BUILD\\n");
-              return 0;
-          }
-          EOF
+          cp ps4/ps4app.c build/ps4app/ps4app/ps4app.c
           mkdir -p build/ps4app/assets/info
           cp ps4/assets/info/developer.txt build/ps4app/assets/info/developer.txt
       - name: Compile and package
@@ -92,9 +86,9 @@ jobs:
           PY
           make
           test -s IV0000-CLNR00001_00-PS4CLEANER000000.pkg
-      - name: Publish test PKG artifact
+      - name: Publish read-only audit PKG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PS4-SMART-CLEANER-test-PKG
+          name: PS4-SMART-CLEANER-readonly-audit-PKG
           path: build/ps4app/IV0000-CLNR00001_00-PS4CLEANER000000.pkg
           if-no-files-found: error
