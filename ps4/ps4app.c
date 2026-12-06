@@ -184,9 +184,25 @@ static void report_filesystem(const char *path) {
     if (statvfs(path, &v) == 0) {
         unsigned long long total = (unsigned long long)v.f_blocks * v.f_frsize;
         unsigned long long freeb = (unsigned long long)v.f_bavail * v.f_frsize;
-        printf("Storage mount: %s\nTotal: %llu MB | Available: %llu MB\n",
-               path, total / 1048576ULL, freeb / 1048576ULL);
-    } else printf("Storage mount unavailable: %s (errno %d)\n", path, errno);
+        unsigned long long used = total > freeb ? total - freeb : 0;
+        unsigned long long used_pct = total ? (used * 100ULL) / total : 0;
+        printf("[OK] Mount readable: %s\n", path);
+        printf("     Capacity: %llu MB | Used: %llu MB (%llu%%) | Available: %llu MB%s\n",
+               total / 1048576ULL, used / 1048576ULL, used_pct,
+               freeb / 1048576ULL, (v.f_flag & ST_RDONLY) ? " | READ-ONLY" : "");
+    } else {
+        printf("[SKIP] Mount unavailable: %s (errno %d)\n", path, errno);
+    }
+}
+
+static void audit_storage_mounts(void) {
+    static const char *mounts[] = {
+        "/", "/data", "/user", "/mnt/sandbox", "/mnt/usb0", "/mnt/usb1", NULL
+    };
+    printf("\nRead-only storage and filesystem check\n");
+    printf("This checks mount access and free-space metadata only; it is not a SMART/bad-sector test.\n");
+    for (int i = 0; mounts[i]; ++i)
+        report_filesystem(mounts[i]);
 }
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -197,7 +213,7 @@ int main(void) {
     printf("Developer: %s | %s\n", APP_DEVELOPER_NAME, APP_DEVELOPER_PHONE);
     printf("Firmware target: PS4 9.00 / GoldHEN (not yet device-verified)\n\n");
     clean_private_cache();
-    report_filesystem("/");
+    audit_storage_mounts();
     /* Only scan the app sandbox. No broad scan of system, game, or save mounts. */
     if (access("/mnt/sandbox", R_OK | X_OK) == 0) {
         printf("\nScanning accessible application sandbox...\n");
@@ -214,6 +230,6 @@ int main(void) {
     for (int i = 0; i < largest_count; ++i)
         printf("%llu KB | %s\n", largest[i].size / 1024ULL, largest[i].path);
     printf("\nSAFETY: Only the dedicated app cache was cleaned.\n");
-    printf("This audit does not claim to clean the full PS4 internal HDD.\n");
+    printf("System/game cache and disk repair are not attempted; protected data remains untouched.\n");
     return 0;
 }
