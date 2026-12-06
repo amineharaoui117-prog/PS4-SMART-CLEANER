@@ -37,7 +37,7 @@ static void record_type(const char *path, unsigned long long size) {
             char c = dot[1 + i];
             ext[i] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
         }
-        ext[n] = '\\0';
+        ext[n] = '\0';
     }
     for (int i = 0; i < type_count; ++i) {
         if (strcmp(type_stats[i].extension, ext) == 0) {
@@ -110,6 +110,75 @@ static void scan_dir(const char *path, int depth) {
     }
     closedir(dir);
 }
+
+/*
+ * Clean only this application's private cache directory under /data.
+ * Never follows symlinks and never touches game, save, system or GoldHEN paths.
+ */
+#define OWN_CACHE_PARENT "/data/PS4-SMART-CLEANER"
+#define OWN_CACHE_PATH   "/data/PS4-SMART-CLEANER/cache"
+#define CLEAN_MAX_DEPTH  6
+#define CLEAN_MAX_FILES  10000
+static unsigned long long cleaned_bytes, cleaned_files, clean_skipped;
+
+static int ensure_owned_cache(void) {
+    struct stat st;
+    if (lstat("/data", &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode))
+        return 0;
+    if (mkdir(OWN_CACHE_PARENT, 0700) != 0 && errno != EEXIST) return 0;
+    if (lstat(OWN_CACHE_PARENT, &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode))
+        return 0;
+    if (mkdir(OWN_CACHE_PATH, 0700) != 0 && errno != EEXIST) return 0;
+    if (lstat(OWN_CACHE_PATH, &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode))
+        return 0;
+    return 1;
+}
+
+static void clean_owned_cache_dir(const char *path, int depth) {
+    if (depth > CLEAN_MAX_DEPTH || cleaned_files >= CLEAN_MAX_FILES) {
+        ++clean_skipped;
+        return;
+    }
+    DIR *dir = opendir(path);
+    if (!dir) { ++clean_skipped; return; }
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL && cleaned_files < CLEAN_MAX_FILES) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+        char child[1024];
+        int n = snprintf(child, sizeof(child), "%s/%s", path, entry->d_name);
+        if (n < 0 || (size_t)n >= sizeof(child)) { ++clean_skipped; continue; }
+        struct stat st;
+        if (lstat(child, &st) != 0 || S_ISLNK(st.st_mode)) {
+            ++clean_skipped;
+            continue;
+        }
+        if (S_ISDIR(st.st_mode)) {
+            clean_owned_cache_dir(child, depth + 1);
+            if (rmdir(child) != 0) ++clean_skipped;
+        } else if (S_ISREG(st.st_mode)) {
+            unsigned long long size = (unsigned long long)st.st_size;
+            if (unlink(child) == 0) {
+                cleaned_bytes += size;
+                ++cleaned_files;
+            } else ++clean_skipped;
+        } else {
+            ++clean_skipped;
+        }
+    }
+    closedir(dir);
+}
+
+static void clean_private_cache(void) {
+    if (!ensure_owned_cache()) {
+        printf("Private cache unavailable; no files changed.\\n");
+        return;
+    }
+    clean_owned_cache_dir(OWN_CACHE_PATH, 0);
+    printf("Private app cache cleaned: %llu files, %llu KB released.\\n",
+           cleaned_files, cleaned_bytes / 1024ULL);
+    printf("Skipped entries: %llu. Scope: %s only.\\n", clean_skipped, OWN_CACHE_PATH);
+}
+
 static void report_filesystem(const char *path) {
     struct statvfs v;
     if (statvfs(path, &v) == 0) {
@@ -127,6 +196,7 @@ int main(void) {
     printf("====================================\n");
     printf("Developer: %s | %s\n", APP_DEVELOPER_NAME, APP_DEVELOPER_PHONE);
     printf("Firmware target: PS4 9.00 / GoldHEN (not yet device-verified)\n\n");
+    clean_private_cache();
     report_filesystem("/");
     /* Only scan the app sandbox. No broad scan of system, game, or save mounts. */
     if (access("/mnt/sandbox", R_OK | X_OK) == 0) {
