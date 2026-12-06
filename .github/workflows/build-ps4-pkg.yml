@@ -66,7 +66,10 @@ jobs:
           cp ps4/branding.h build/ps4app/branding.h
           mkdir -p build/ps4app/ps4app
           rm -f build/ps4app/ps4app/main.cpp
-          cp ps4/ps4app.c build/ps4app/ps4app/ps4app.c
+          cp ps4/ps4app.cpp build/ps4app/ps4app/ps4app.cpp
+          cp oosdk-source/samples/input/input/controller.cpp build/ps4app/ps4app/controller.cpp
+          cp oosdk-source/samples/input/input/controller.h build/ps4app/ps4app/controller.h
+          sed -i 's#../../_common/log.h#log.h#' build/ps4app/ps4app/controller.cpp
           mkdir -p build/ps4app/assets/info
           cp ps4/assets/info/developer.txt build/ps4app/assets/info/developer.txt
           # Replace the upstream OpenOrbis Hello World icon with this app's own icon.
@@ -103,9 +106,64 @@ jobs:
           Path("build/ps4app/sce_sys").mkdir(parents=True, exist_ok=True)
           im.save("build/ps4app/sce_sys/icon0.png", format="PNG", optimize=True)
           PY
+          # Generate the Arabic 16:9 PS4 television interface.
+          mkdir -p build/ps4app/assets/images
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          W,H=1920,1080
+          im=Image.new("RGB",(W,H),(3,12,37))
+          px=im.load()
+          for y in range(H):
+              for x in range(W):
+                  glow=max(0,1-abs(x-520)/900)*max(0,1-abs(y-470)/700)
+                  px[x,y]=(3,12+int(35*glow),37+int(75*glow))
+          d=ImageDraw.Draw(im)
+          regular="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+          bold="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+          def font(sz,b=True): return ImageFont.truetype(bold if b else regular,sz)
+          def txt(x,y,s,sz=34,color="white",b=True):
+              f=font(sz,b)
+              try: d.text((x,y),s,font=f,fill=color,anchor="mm",direction="rtl" if any('\u0600'<=c<='\u06ff' for c in s) else "ltr")
+              except TypeError: d.text((x,y),s,font=f,fill=color,anchor="mm")
+          cyan=(0,205,255)
+          for y in (105,145,755,785): d.line((0,y,1920,y),fill=(0,105,185),width=3)
+          for pts in [[(0,180),(150,180),(205,125),(560,125)],[(0,700),(160,700),(225,640),(530,640)],[(1920,115),(1720,115),(1660,170),(1450,170)],[(1920,730),(1740,730),(1680,680),(1500,680)]]:
+              d.line(pts,fill=cyan,width=5,joint="curve")
+          txt(190,65,"PS4",58)
+          txt(1510,65,"PS4 SMART CLEANER",38,"#b9f7ff")
+          d.rounded_rectangle((65,180,970,740),radius=38,outline=(0,180,255),width=5,fill=(4,24,67))
+          d.ellipse((270,245,760,565),outline=(0,205,255),width=14)
+          d.rounded_rectangle((340,335,700,510),radius=72,outline=(80,220,255),width=12,fill=(7,47,103))
+          d.line((420,405,510,405),fill="white",width=18)
+          d.line((465,360,465,450),fill="white",width=18)
+          for cx,cy in ((615,385),(655,425),(615,465),(575,425)): d.ellipse((cx-13,cy-13,cx+13,cy+13),fill=cyan)
+          d.line((700,290,780,210),fill=cyan,width=24)
+          d.line((690,305,800,350),fill="#ffffff",width=13)
+          txt(520,610,"PS4 SMART",72)
+          txt(520,690,"CLEANER",74,"#00d9ff")
+          rows=[("تنظيف الكاش","تنظيف ذاكرة التخزين المؤقت"),("فحص القرص","معلومات المساحة ونظام الملفات"),("تحسين الأداء","معلومات وإرشادات آمنة"),("حول المطور","معلومات حول المطور"),("خروج","إغلاق التطبيق")]
+          for i,(title,sub) in enumerate(rows):
+              y=165+i*137
+              d.rounded_rectangle((1050,y,1850,y+112),radius=34,fill=(5,30,82),outline=(0,135,245),width=5)
+              d.rounded_rectangle((1070,y+17,1170,y+95),radius=24,fill=(0,85,170),outline=(0,210,255),width=3)
+              txt(1120,y+56,["✦","▣","➤","i","⏻"][i],42,"#8cecff")
+              txt(1500,y+39,title,38)
+              txt(1500,y+82,sub,24,"#bfeeff",False)
+              d.polygon([(1780,y+42),(1805,y+56),(1780,y+72)],fill="#8cecff")
+          d.rounded_rectangle((55,890,1865,1040),radius=28,fill=(3,24,67),outline=(0,165,230),width=5)
+          txt(430,930,"المطور:",28,"#b9efff")
+          txt(430,990,"حراوي ابراهيم",38,"#ffe72e")
+          txt(1050,930,"رقم الهاتف:",28,"#b9efff")
+          txt(1050,990,"0663460689",42,"#ffe72e")
+          txt(1600,955,"آمن وموثوق",34,"#42ff9b")
+          im.save("build/ps4app/assets/images/ui.png",format="PNG",optimize=True)
+          PY
       - name: Compile and package
         working-directory: build/ps4app
         run: |
+          sed -i 's/^LIBS[[:space:]]*:=[[:space:]]*.*/LIBS        := -lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceUserService/' Makefile
+          sed -i 's#^CFLAGS[[:space:]]*:=#CFLAGS      := -I$(COMMONDIR) #' Makefile
+          sed -i 's#^CXXFLAGS[[:space:]]*:=#CXXFLAGS    := -I$(COMMONDIR) #' Makefile
           # Replace the upstream create-gp4 call: build an explicit nested
           # <rootdir> tree so PkgTool.Core can resolve sce_sys and subfolders.
           python3 - <<'PY'
