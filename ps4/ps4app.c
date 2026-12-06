@@ -315,3 +315,4 @@ int main(void) {
 }
 
 /* Build trigger: runtime dialog-loader validation. */
+/* Build verification trigger: app branding and developer dialog checks. */
