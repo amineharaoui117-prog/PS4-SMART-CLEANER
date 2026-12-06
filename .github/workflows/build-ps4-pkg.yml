@@ -1,0 +1,55 @@
+name: Build PS4 test PKG
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ps4/**"
+      - ".github/workflows/build-ps4-pkg.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    container:
+      image: ubuntu:20.04
+    steps:
+      - name: Install build dependencies
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git make clang-12 lld-12 libicu66 libssl1.1 tar
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Checkout OpenOrbis source sample
+        uses: actions/checkout@v4
+        with:
+          repository: OpenOrbis/OpenOrbis-PS4-Toolchain
+          ref: v0.5.4
+          path: oosdk-source
+      - name: Install OpenOrbis release toolchain
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/oosdk"
+          curl -fL --retry 3 "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/v0.5.4.tar.gz" -o /tmp/oosdk.tar.gz
+          tar -xzf /tmp/oosdk.tar.gz -C "$GITHUB_WORKSPACE/oosdk" bin/data bin/linux include lib scripts LICENSE link.x
+          echo "OO_PS4_TOOLCHAIN=$GITHUB_WORKSPACE/oosdk" >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/oosdk/bin/linux" >> "$GITHUB_PATH"
+      - name: Prepare branded test package from upstream sample
+        run: |
+          mkdir -p build
+          cp -a oosdk-source/samples/hello_world build/ps4app
+          sed -i 's/^TITLE       :=.*/TITLE       := PS4 SMART CLEANER - TEST BUILD/' build/ps4app/Makefile
+          sed -i 's/^TITLE_ID    :=.*/TITLE_ID    := CLNR00001/' build/ps4app/Makefile
+          sed -i 's/^CONTENT_ID  :=.*/CONTENT_ID  := IV0000-CLNR00001_00-PS4SMARTCLEANER000/' build/ps4app/Makefile
+          cp ps4/branding.h build/ps4app/branding.h
+      - name: Compile and package
+        working-directory: build/ps4app
+        run: |
+          make
+          test -s IV0000-CLNR00001_00-PS4SMARTCLEANER000.pkg
+      - name: Publish test PKG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-SMART-CLEANER-test-PKG
+          path: build/ps4app/IV0000-CLNR00001_00-PS4SMARTCLEANER000.pkg
+          if-no-files-found: error
