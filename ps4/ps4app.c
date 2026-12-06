@@ -170,13 +170,13 @@ static void clean_owned_cache_dir(const char *path, int depth) {
 
 static void clean_private_cache(void) {
     if (!ensure_owned_cache()) {
-        printf("Private cache unavailable; no files changed.\\n");
+        printf("Private cache unavailable; no files changed.\n");
         return;
     }
     clean_owned_cache_dir(OWN_CACHE_PATH, 0);
-    printf("Private app cache cleaned: %llu files, %llu KB released.\\n",
+    printf("Private app cache cleaned: %llu files, %llu KB released.\n",
            cleaned_files, cleaned_bytes / 1024ULL);
-    printf("Skipped entries: %llu. Scope: %s only.\\n", clean_skipped, OWN_CACHE_PATH);
+    printf("Skipped entries: %llu. Scope: %s only.\n", clean_skipped, OWN_CACHE_PATH);
 }
 
 static void report_filesystem(const char *path) {
