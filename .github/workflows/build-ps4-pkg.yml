@@ -93,7 +93,7 @@ jobs:
           d.text((256, 410), "PS4 SMART CLEANER", font=f2, fill="white", anchor="mm")
           d.text((256, 450), "SAFE CACHE TOOL", font=f2, fill="#dbeafe", anchor="mm")
           Path("build/ps4app/sce_sys").mkdir(parents=True, exist_ok=True)
-im.save("build/ps4app/sce_sys/icon0.png", format="PNG", optimize=True)
+          im.save("build/ps4app/sce_sys/icon0.png", format="PNG", optimize=True)
           PY
       - name: Compile and package
         working-directory: build/ps4app
