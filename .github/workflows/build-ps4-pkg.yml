@@ -76,38 +76,18 @@ jobs:
           sed -i 's#../../_common/log.h#log.h#' build/ps4app/ps4app/controller.cpp
           mkdir -p build/ps4app/assets/info
           cp ps4/assets/info/developer.txt build/ps4app/assets/info/developer.txt
-          # Replace the upstream OpenOrbis Hello World icon with this app's own icon.
+          # Build the PS4 home-screen icon from the approved SMART CLEANER artwork.
           python3 - <<'PY'
-          from PIL import Image, ImageDraw, ImageFont
+          from PIL import Image, ImageDraw
           from pathlib import Path
-          size = 512
-          im = Image.new("RGB", (size, size), "#071b9e")
-          px = im.load()
-          for y in range(size):
-              for x in range(size):
-                  t = (x + y) / (2 * (size - 1))
-                  px[x, y] = (int(5 + 5*t), int(24 + 30*t), int(145 + 65*t))
-          d = ImageDraw.Draw(im)
-          d.rectangle((34, 34, 478, 478), outline="#ffffff", width=8)
-          # Simple cleaner/drive emblem, drawn without external assets.
-          d.ellipse((150, 105, 362, 317), outline="#ffffff", width=24)
-          d.ellipse((216, 171, 296, 251), fill="#ffffff")
-          d.line((257, 294, 257, 365), fill="#ffffff", width=22)
-          d.line((202, 365, 312, 365), fill="#ffffff", width=22)
-          font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-          # Fit and center both labels explicitly; avoid Pillow anchor differences.
-          for label, y, font_size, color in [
-              ("PS4 SMART CLEANER", 408, 18, "#ffffff"),
-              ("SAFE CACHE TOOL", 446, 16, "#dbeafe"),
-          ]:
-              font = ImageFont.truetype(font_path, font_size)
-              text_width = font.getsize(label)[0]
-              x = (size - text_width) // 2
-              d.text((x, y), label, font=font, fill=color)
-          assert im.size == (512, 512)
-          assert text_width < 420
+          source = Image.open("ps4/assets/images/ui.png").convert("RGB")
+          # Use the left branded panel (cleaner emblem and product title), not the old generic icon.
+          icon = source.crop((240, 180, 800, 740)).resize((512, 512), Image.Resampling.LANCZOS)
+          d = ImageDraw.Draw(icon)
+          d.rounded_rectangle((5, 5, 506, 506), radius=34, outline="#00d9ff", width=8)
           Path("build/ps4app/sce_sys").mkdir(parents=True, exist_ok=True)
-          im.save("build/ps4app/sce_sys/icon0.png", format="PNG", optimize=True)
+          icon.save("build/ps4app/sce_sys/icon0.png", format="PNG", optimize=True)
+          assert Image.open("build/ps4app/sce_sys/icon0.png").size == (512, 512)
           PY
           # Generate the Arabic 16:9 PS4 television interface.
           mkdir -p build/ps4app/assets/images
