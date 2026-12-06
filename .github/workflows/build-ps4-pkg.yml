@@ -166,6 +166,9 @@ jobs:
           txt(1600,955,"آمن وموثوق",34,"#42ff9b")
           im.save("build/ps4app/assets/images/ui.png",format="PNG",optimize=True)
           PY
+          # Use the exact approved interface artwork committed in the repository.
+          cp ps4/assets/images/ui.png build/ps4app/assets/images/ui.png
+          test -s build/ps4app/assets/images/ui.png
       - name: Compile and package
         working-directory: build/ps4app
         run: |
