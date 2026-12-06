@@ -81,7 +81,7 @@ jobs:
                   t = (x + y) / (2 * (size - 1))
                   px[x, y] = (int(5 + 5*t), int(24 + 30*t), int(145 + 65*t))
           d = ImageDraw.Draw(im)
-          d.rounded_rectangle((34, 34, 478, 478), radius=76, outline="#ffffff", width=8)
+          d.rectangle((34, 34, 478, 478), outline="#ffffff", width=8)
           # Simple cleaner/drive emblem, drawn without external assets.
           d.ellipse((150, 105, 362, 317), outline="#ffffff", width=24)
           d.ellipse((216, 171, 296, 251), fill="#ffffff")
