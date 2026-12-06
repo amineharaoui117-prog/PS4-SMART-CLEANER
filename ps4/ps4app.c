@@ -12,6 +12,8 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 #include <orbis/MsgDialog.h>
+#include <orbis/Sysmodule.h>
+#include <orbis/libkernel.h>
 #include "../branding.h"
 
 #define MAX_DEPTH 8
@@ -144,12 +146,90 @@ static void audit_storage_mounts(void) {
     printf("This checks mount access and free-space metadata only; it is not a SMART/bad-sector test.\n");
     for (int i = 0; mounts[i]; ++i) report_filesystem(mounts[i]);
 }
-/* Native PS4 developer-information dialog, separate from the audit output. */
+/* Native PS4 developer-information dialog.
+ * Dialog functions are resolved at runtime because OpenOrbis v0.5.4 does not
+ * provide linkable MsgDialog stubs in this build environment.
+ */
+typedef int32_t (*DialogInitFn)(void);
+typedef int32_t (*DialogOpenFn)(const OrbisMsgDialogParam *);
+typedef OrbisCommonDialogStatus (*DialogStatusFn)(void);
+typedef int32_t (*DialogResultFn)(OrbisMsgDialogResult *);
+typedef int32_t (*DialogCloseFn)(void);
+typedef int32_t (*DialogTermFn)(void);
+
+static int find_loaded_module(const char *wanted) {
+    OrbisKernelModule ids[128];
+    size_t count = 0;
+    if (sceKernelGetModuleList(ids, 128, &count) != 0 || count > 128) return -1;
+    for (size_t i = 0; i < count; ++i) {
+        OrbisKernelModuleInfo info;
+        memset(&info, 0, sizeof(info));
+        info.size = sizeof(info);
+        if (sceKernelGetModuleInfo(ids[i], &info) != 0) continue;
+        const char *leaf = strrchr(info.name, '/');
+        leaf = leaf ? leaf + 1 : info.name;
+        size_t n = strlen(wanted);
+        if (!strncmp(leaf, wanted, n) &&
+            (!leaf[n] || !strcmp(leaf + n, ".sprx") || !strcmp(leaf + n, ".prx")))
+            return (int)ids[i];
+    }
+    return -1;
+}
+
+static int resolve_dialog_symbol(int module, const char *name, void *target, size_t size) {
+    void *address = NULL;
+    if (module < 0 || size != sizeof(address) ||
+        sceKernelDlsym(module, name, &address) != 0 || !address) return -1;
+    memcpy(target, &address, size);
+    return 0;
+}
+
 static void show_developer_window(void) {
+    int common_owned = 0, message_owned = 0;
+    int common_module, message_module;
+    DialogInitFn common_init = NULL, dialog_init = NULL;
+    DialogOpenFn dialog_open = NULL;
+    DialogStatusFn dialog_status = NULL;
+    DialogStatusFn dialog_update = NULL;
+    DialogResultFn dialog_result = NULL;
+    DialogCloseFn dialog_close = NULL;
+    DialogTermFn dialog_term = NULL;
     OrbisMsgDialogParam param;
     OrbisMsgDialogUserMessageParam user;
     OrbisMsgDialogResult result;
     char message[256];
+
+    common_module = find_loaded_module("libSceCommonDialog");
+    if (common_module < 0) {
+        if (sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG) != 0) return;
+        common_owned = 1;
+        common_module = find_loaded_module("libSceCommonDialog");
+    }
+    if (resolve_dialog_symbol(common_module, "sceCommonDialogInitialize",
+                              &common_init, sizeof(common_init)) != 0) goto cleanup;
+    if (common_init() != 0) goto cleanup;
+
+    message_module = find_loaded_module("libSceMsgDialog");
+    if (message_module < 0) {
+        if (sceSysmoduleLoadModule(ORBIS_SYSMODULE_MESSAGE_DIALOG) != 0) goto cleanup;
+        message_owned = 1;
+        message_module = find_loaded_module("libSceMsgDialog");
+    }
+    if (resolve_dialog_symbol(message_module, "sceMsgDialogInitialize",
+                              &dialog_init, sizeof(dialog_init)) != 0 ||
+        resolve_dialog_symbol(message_module, "sceMsgDialogOpen",
+                              &dialog_open, sizeof(dialog_open)) != 0 ||
+        resolve_dialog_symbol(message_module, "sceMsgDialogGetStatus",
+                              &dialog_status, sizeof(dialog_status)) != 0 ||
+        resolve_dialog_symbol(message_module, "sceMsgDialogUpdateStatus",
+                              &dialog_update, sizeof(dialog_update)) != 0 ||
+        resolve_dialog_symbol(message_module, "sceMsgDialogGetResult",
+                              &dialog_result, sizeof(dialog_result)) != 0 ||
+        resolve_dialog_symbol(message_module, "sceMsgDialogClose",
+                              &dialog_close, sizeof(dialog_close)) != 0 ||
+        resolve_dialog_symbol(message_module, "sceMsgDialogTerminate",
+                              &dialog_term, sizeof(dialog_term)) != 0) goto cleanup;
+
     memset(&param, 0, sizeof(param));
     memset(&user, 0, sizeof(user));
     memset(&result, 0, sizeof(result));
@@ -158,21 +238,27 @@ static void show_developer_window(void) {
              APP_DEVELOPER_NAME, APP_DEVELOPER_PHONE);
     user.buttonType = ORBIS_MSG_DIALOG_BUTTON_TYPE_OK;
     user.msg = message;
-    param.baseParam.size = sizeof(param);
+    param.baseParam.size = sizeof(param.baseParam);
     param.baseParam.magic = ORBIS_COMMON_DIALOG_MAGIC_NUMBER;
     param.size = sizeof(param);
     param.mode = ORBIS_MSG_DIALOG_MODE_USER_MSG;
     param.userMsgParam = &user;
-    if (sceMsgDialogInitialize() != 0) return;
-    if (sceMsgDialogOpen(&param) == 0) {
-        while (sceMsgDialogGetStatus() == ORBIS_COMMON_DIALOG_STATUS_RUNNING) {
-            sceMsgDialogUpdateStatus();
-            usleep(100000);
+
+    if (dialog_init() == 0) {
+        if (dialog_open(&param) == 0) {
+            while (dialog_status() == ORBIS_COMMON_DIALOG_STATUS_RUNNING) {
+                dialog_update();
+                sceKernelUsleep(100000);
+            }
+            dialog_result(&result);
+            dialog_close();
         }
-        sceMsgDialogGetResult(&result);
-        sceMsgDialogClose();
+        dialog_term();
     }
-    sceMsgDialogTerminate();
+
+cleanup:
+    if (message_owned) sceSysmoduleUnloadModule(ORBIS_SYSMODULE_MESSAGE_DIALOG);
+    if (common_owned) sceSysmoduleUnloadModuleInternal(ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG);
 }
 
 int main(void) {
