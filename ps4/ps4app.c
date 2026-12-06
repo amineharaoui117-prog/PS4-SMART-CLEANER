@@ -11,7 +11,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
-#include "branding.h"
+#include "../branding.h"
 
 #define MAX_DEPTH 8
 #define MAX_FILES 100000
