@@ -42,6 +42,8 @@ jobs:
           sed -i 's/^TITLE_ID    :=.*/TITLE_ID    := CLNR00001/' build/ps4app/Makefile
           sed -i 's/^CONTENT_ID  :=.*/CONTENT_ID  := IV0000-CLNR00001_00-PS4SMARTCLEANER000/' build/ps4app/Makefile
           cp ps4/branding.h build/ps4app/branding.h
+          mkdir -p build/ps4app/assets/info
+          cp ps4/assets/info/developer.txt build/ps4app/assets/info/developer.txt
       - name: Compile and package
         working-directory: build/ps4app
         run: |
