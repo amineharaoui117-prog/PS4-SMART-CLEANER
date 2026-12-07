@@ -320,7 +320,10 @@ int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     Scene2D *scene = new Scene2D(1920, 1080, 4);
     if (!scene->Init(0xC000000, 2)) {
-        printf("Video initialization failed.\n");
+        fprintf(stderr, "[STARTUP ERROR] Video/Scene2D initialization failed. Check PS4 video output and OpenOrbis graphics modules.\n");
+        /* Use the native system dialog as a fallback when the custom TV renderer
+           cannot start, so the user gets a visible reason instead of silent exit. */
+        show_message_window("PS4 SMART CLEANER - STARTUP ERROR\n\nCould not initialize the TV display (Scene2D).\n\nCheck the HDMI/TV output and restart the application.\nIf this repeats, send the startup log to the developer.");
         return 1;
     }
     /* The OpenOrbis Scene2D helper does not initialize its active buffer index.
@@ -330,8 +333,9 @@ int main(void) {
     scene->FrameBufferFill((Color){ 3, 12, 37 });
     Controller *controller = new Controller();
     if (!controller->Init(-1)) {
-        printf("Controller initialization failed.\n");
-        return 1;
+        fprintf(stderr, "[STARTUP ERROR] DualShock 4 initialization failed. Pad library or active-user controller handle could not be opened.\n");
+        show_message_window("PS4 SMART CLEANER - STARTUP ERROR\n\nCould not initialize the DualShock 4 controller.\n\nMake sure the controller is paired, press the PS button, and sign in to an active PS4 user. Then close and restart this application.\n\nNo cleaning operation was started.");
+        return 2;
     }
     PNG *background = new PNG("/app0/assets/images/ui.png");
     int selected = 0;
