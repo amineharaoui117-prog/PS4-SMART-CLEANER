@@ -1,5 +1,5 @@
 name: Build PS4 SMART CLEANER safe cache and storage audit PKG
-# Final branded PKG build: verify icon staging and compiled developer branding.
+# Public-safe PKG build: verify icon staging and application branding.
 
 on:
   workflow_dispatch:
@@ -140,25 +140,16 @@ jobs:
               txt(1500,y+82,sub,24,"#bfeeff",False)
               d.polygon([(1780,y+42),(1805,y+56),(1780,y+72)],fill="#8cecff")
           d.rectangle((55,890,1865,1040),fill=(3,24,67),outline=(0,165,230),width=5)
-          txt(430,930,"المطور:",28,"#b9efff")
-          txt(430,990,"حراوي ابراهيم",38,"#ffe72e")
-          txt(1050,930,"رقم الهاتف:",28,"#b9efff")
-          txt(1050,990,"0663460689",42,"#ffe72e")
+          txt(750,960,"PS4 SMART CLEANER",38,"#b9efff")
           txt(1600,955,"آمن وموثوق",34,"#42ff9b")
           im.save("build/ps4app/assets/images/ui.png",format="PNG",optimize=True)
           PY
-          # Use the exact approved interface artwork committed in the repository.
-          # Match the Scene2D framebuffer exactly: the PS4 UI is drawn 1:1, not auto-scaled.
+          # Keep the freshly generated public-safe Arabic interface at 1920x1080.
           python3 - <<'PY'
           from PIL import Image
-          source = Image.open("ps4/assets/images/ui.png").convert("RGB")
-          resampling = getattr(Image, "Resampling", Image).LANCZOS
-          fitted = source.resize((1920, 1080), resampling)
-          target = "build/ps4app/assets/images/ui.png"
-          fitted.save(target, format="PNG", optimize=True)
-          check = Image.open(target)
+          check = Image.open("build/ps4app/assets/images/ui.png")
           assert check.size == (1920, 1080), f"Unexpected UI size: {check.size}"
-          print(f"PS4 UI asset verified: {check.width}x{check.height} (16:9)")
+          print(f"Generated PS4 UI verified: {check.width}x{check.height} (16:9)")
           PY
           test -s build/ps4app/assets/images/ui.png
       - name: Compile and package
@@ -184,7 +175,6 @@ jobs:
           make
           test -s ps4app/x64/Debug/ps4app.elf
           strings ps4app/x64/Debug/ps4app.elf | grep -F "PS4 SMART CLEANER"
-          strings ps4app/x64/Debug/ps4app.elf | grep -F "0663460689"
           strings ps4app/x64/Debug/ps4app.elf | grep -F "Developer:"
           test -s IV0000-CLNR00001_00-PS4CLEANER000000.pkg
       - name: Publish safe cache and storage audit PKG artifact
