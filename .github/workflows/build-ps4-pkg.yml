@@ -60,9 +60,15 @@ jobs:
           sed -i 's/^TITLE_ID    :=.*/TITLE_ID    := CLNR00001/' build/ps4app/Makefile
           sed -i 's/^VERSION     :=.*/VERSION     := 1.01/' build/ps4app/Makefile
           sed -i 's/^CONTENT_ID  :=.*/CONTENT_ID  := IV0000-CLNR00001_00-PS4CLEANER000000/' build/ps4app/Makefile
-          # Keep required package directories and metadata files present.
-          mkdir -p build/ps4app/sce_sys/about
-          printf '\\0' > build/ps4app/sce_sys/about/right.sprx
+          # Include the real OpenOrbis runtime modules and valid about-screen PRX.
+          # A one-byte placeholder right.sprx is not a valid PS4 module.
+          mkdir -p build/ps4app/sce_sys/about build/ps4app/sce_module
+          cp oosdk-source/samples/piglet/sce_sys/about/right.sprx build/ps4app/sce_sys/about/right.sprx
+          cp oosdk-source/samples/piglet/sce_module/libc.prx build/ps4app/sce_module/libc.prx
+          cp oosdk-source/samples/piglet/sce_module/libSceFios2.prx build/ps4app/sce_module/libSceFios2.prx
+          test -s build/ps4app/sce_sys/about/right.sprx
+          test -s build/ps4app/sce_module/libc.prx
+          test -s build/ps4app/sce_module/libSceFios2.prx
           cp ps4/make_gp4.py build/ps4app/make_gp4.py
           cp ps4/branding.h build/ps4app/branding.h
           mkdir -p build/ps4app/ps4app
@@ -176,7 +182,19 @@ jobs:
           test -s ps4app/x64/Debug/ps4app.elf
           strings ps4app/x64/Debug/ps4app.elf | grep -F "PS4 SMART CLEANER"
           strings ps4app/x64/Debug/ps4app.elf | grep -F "Developer:"
-          test -s IV0000-CLNR00001_00-PS4CLEANER000000.pkg
+          PKG=IV0000-CLNR00001_00-PS4CLEANER000000.pkg
+          test -s "$PKG"
+          # Re-open the finished PKG and verify the boot file, runtime modules,
+          # metadata, and UI asset are actually present inside the package.
+          mkdir -p "$GITHUB_WORKSPACE/build/pkg-verify"
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_extract "$PKG" "$GITHUB_WORKSPACE/build/pkg-verify"
+          test -s "$GITHUB_WORKSPACE/build/pkg-verify/eboot.bin"
+          test -s "$GITHUB_WORKSPACE/build/pkg-verify/sce_sys/param.sfo"
+          test -s "$GITHUB_WORKSPACE/build/pkg-verify/sce_sys/icon0.png"
+          test -s "$GITHUB_WORKSPACE/build/pkg-verify/sce_sys/about/right.sprx"
+          test -s "$GITHUB_WORKSPACE/build/pkg-verify/sce_module/libc.prx"
+          test -s "$GITHUB_WORKSPACE/build/pkg-verify/sce_module/libSceFios2.prx"
+          test -s "$GITHUB_WORKSPACE/build/pkg-verify/assets/images/ui.png"
       - name: Publish safe cache and storage audit PKG artifact
         uses: actions/upload-artifact@v4
         with:
