@@ -195,7 +195,8 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image
-          root = Path("$GITHUB_WORKSPACE/build/pkg-verify/pfs")
+          import os
+          root = Path(os.environ["GITHUB_WORKSPACE"]) / "build/pkg-verify/pfs"
           app_root = root / "uroot"
           if not app_root.is_dir():
               raise SystemExit(f"VERIFY FAILED: missing uroot directory; extracted tree: {[str(p.relative_to(root)) for p in root.rglob('*')]}")
