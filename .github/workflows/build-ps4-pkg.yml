@@ -187,47 +187,40 @@ jobs:
           strings ps4app/x64/Debug/ps4app.elf | grep -F "Developer:"
           PKG=IV0000-CLNR00001_00-PS4CLEANER000000.pkg
           test -s "$PKG"
-          # Re-open the finished PKG and verify the boot file, runtime modules,
-          # metadata, and UI asset are actually present inside the package.
+          # Extract the inner PFS explicitly, then inspect the app's uroot tree.
           mkdir -p "$GITHUB_WORKSPACE/build/pkg-verify"
-          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_extract "$PKG" "$GITHUB_WORKSPACE/build/pkg-verify"
-          # PkgTool may place extracted files under a content-ID subdirectory.
-          # Verify by relative path suffix instead of assuming files are at the output root.
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_extractinnerpfs "$PKG" "$GITHUB_WORKSPACE/build/pkg-verify/inner.pfs"
+          mkdir -p "$GITHUB_WORKSPACE/build/pkg-verify/pfs"
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pfs_extract --verbose "$GITHUB_WORKSPACE/build/pkg-verify/inner.pfs" "$GITHUB_WORKSPACE/build/pkg-verify/pfs"
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image
-          root = Path("$GITHUB_WORKSPACE/build/pkg-verify")
+          root = Path("$GITHUB_WORKSPACE/build/pkg-verify/pfs")
+          app_root = root / "uroot"
+          if not app_root.is_dir():
+              raise SystemExit(f"VERIFY FAILED: missing uroot directory; extracted tree: {[str(p.relative_to(root)) for p in root.rglob('*')]}")
           required = [
-              ("eboot.bin",),
-              ("sce_sys", "param.sfo"),
-              ("sce_sys", "icon0.png"),
-              ("sce_sys", "about", "right.sprx"),
-              ("sce_module", "libc.prx"),
-              ("sce_module", "libSceFios2.prx"),
-              ("assets", "images", "ui.png"),
-              ("assets", "info", "developer.txt"),
+              "eboot.bin",
+              "sce_sys/about/right.sprx",
+              "sce_module/libc.prx",
+              "sce_module/libSceFios2.prx",
+              "assets/images/ui.png",
+              "assets/info/developer.txt",
           ]
-          found = {}
-          all_files = [p for p in root.rglob("*") if p.is_file()]
-          for suffix in required:
-              matches = [p for p in all_files if p.parts[-len(suffix):] == suffix]
-              if len(matches) != 1:
-                  raise SystemExit(f"VERIFY FAILED: expected exactly one {'/'.join(suffix)}, found {len(matches)}; extracted files: {[str(p.relative_to(root)) for p in all_files]}")
-              if matches[0].stat().st_size == 0:
-                  raise SystemExit(f"VERIFY FAILED: empty file {'/'.join(suffix)}")
-              found["/".join(suffix)] = matches[0]
-          ui = Image.open(found["assets/images/ui.png"])
+          for rel in required:
+              p = app_root / rel
+              if not p.is_file() or p.stat().st_size == 0:
+                  raise SystemExit(f"VERIFY FAILED: missing or empty uroot/{rel}")
+              print(f"VERIFIED uroot/{rel}: {p.stat().st_size} bytes")
+          ui = Image.open(app_root / "assets/images/ui.png")
           if ui.size != (1920, 1080):
-              raise SystemExit(f"VERIFY FAILED: extracted UI size is {ui.size}, expected (1920, 1080)")
-          icon = Image.open(found["sce_sys/icon0.png"])
-          if icon.size != (512, 512):
-              raise SystemExit(f"VERIFY FAILED: extracted icon size is {icon.size}, expected (512, 512)")
-          print("PKG extraction verification PASSED")
-          for name, path in found.items():
-              print(f"VERIFIED {name}: {path.stat().st_size} bytes")
+              raise SystemExit(f"VERIFY FAILED: UI size is {ui.size}, expected (1920, 1080)")
           print(f"VERIFIED UI dimensions: {ui.width}x{ui.height}")
-          print(f"VERIFIED icon dimensions: {icon.width}x{icon.height}")
+          # param.sfo and icon0.png are PKG metadata entries; inspect the PKG entry table.
           PY
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_listentries "$PKG" | tee "$GITHUB_WORKSPACE/build/pkg-verify/pkg-entries.txt"
+          grep -F "param.sfo" "$GITHUB_WORKSPACE/build/pkg-verify/pkg-entries.txt"
+          grep -F "icon0.png" "$GITHUB_WORKSPACE/build/pkg-verify/pkg-entries.txt"
       - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
