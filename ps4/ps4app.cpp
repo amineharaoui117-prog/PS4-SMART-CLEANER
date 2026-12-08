@@ -319,7 +319,9 @@ static void draw_frame(Scene2D *scene, PNG *background, int selected) {
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     Scene2D *scene = new Scene2D(1920, 1080, 4);
-    if (!scene->Init(0xC000000, 2)) {
+    /* Two 1080p XRGB buffers need about 16 MiB. Reserve 32 MiB,
+       not 192 MiB, and keep the count aligned with FrameBufferSwap(). */
+    if (!scene->Init(0x02000000, 2)) {
         fprintf(stderr, "[STARTUP ERROR] Video/Scene2D initialization failed. Check PS4 video output and OpenOrbis graphics modules.\n");
         /* Use the native system dialog as a fallback when the custom TV renderer
            cannot start, so the user gets a visible reason instead of silent exit. */
