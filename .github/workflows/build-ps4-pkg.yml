@@ -220,8 +220,8 @@ jobs:
           # param.sfo and icon0.png are PKG metadata entries; inspect the PKG entry table.
           PY
           "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_listentries "$PKG" | tee "$GITHUB_WORKSPACE/build/pkg-verify/pkg-entries.txt"
-          grep -F "param.sfo" "$GITHUB_WORKSPACE/build/pkg-verify/pkg-entries.txt"
-          grep -F "icon0.png" "$GITHUB_WORKSPACE/build/pkg-verify/pkg-entries.txt"
+          grep -F "PARAM_SFO" "$GITHUB_WORKSPACE/build/pkg-verify/pkg-entries.txt"
+          grep -F "ICON0_PNG" "$GITHUB_WORKSPACE/build/pkg-verify/pkg-entries.txt"
       - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
