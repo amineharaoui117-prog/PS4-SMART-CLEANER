@@ -162,7 +162,7 @@ jobs:
         working-directory: build/ps4app
         run: |
           # Preserve the full compiler and package output for diagnosis if this step fails.
-          exec > >(tee "$GITHUB_WORKSPACE/build-diagnostics.log") 2>&1
+          exec > "$GITHUB_WORKSPACE/build-diagnostics.log" 2>&1
           set -x
           sed -i 's/^LIBS[[:space:]]*:=[[:space:]]*.*/LIBS        := -lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceUserService/' Makefile
           sed -i 's#^CFLAGS[[:space:]]*:=#CFLAGS      := -I$(COMMONDIR) #' Makefile
