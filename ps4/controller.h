@@ -8,6 +8,8 @@ class Controller {
     int userID;
     uint32_t previousButtons;
     uint32_t currentButtons;
+    uint32_t candidateButtons;
+    unsigned int candidateSamples;
     OrbisPadData padData;
 public:
     Controller();
