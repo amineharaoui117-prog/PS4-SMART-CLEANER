@@ -58,7 +58,7 @@ jobs:
           cp -a oosdk-source/samples/hello_world build/ps4app
           sed -i 's/^TITLE       :=.*/TITLE       := PS4 SMART CLEANER/' build/ps4app/Makefile
           sed -i 's/^TITLE_ID    :=.*/TITLE_ID    := CLNR00001/' build/ps4app/Makefile
-          sed -i 's/^VERSION     :=.*/VERSION     := 1.01/' build/ps4app/Makefile
+          sed -i 's/^VERSION     :=.*/VERSION     := 1.02/' build/ps4app/Makefile
           sed -i 's/^CONTENT_ID  :=.*/CONTENT_ID  := IV0000-CLNR00001_00-PS4CLEANER000000/' build/ps4app/Makefile
           # Include the real OpenOrbis runtime modules and valid about-screen PRX.
           # A one-byte placeholder right.sprx is not a valid PS4 module.
