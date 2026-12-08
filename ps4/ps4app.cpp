@@ -330,7 +330,8 @@ static void draw_outline(Scene2D *scene, int x, int y, int w, int h, Color color
 static void draw_frame(Scene2D *scene, PNG *background, int selected) {
     Color cyan = { 0, 225, 255 };
     background->Draw(scene, 0, 0);
-    draw_outline(scene, 1060, 160 + selected * 140, 790, 118, cyan);
+    /* A compact side marker replaces the large rectangular focus frame. */
+    scene->DrawRectangle(1038, 160 + selected * 140, 12, 118, cyan);
 }
 
 int main(void) {
