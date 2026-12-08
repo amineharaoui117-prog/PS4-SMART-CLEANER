@@ -1,0 +1,179 @@
+name: Build PS4 SMART CLEANER safe cache and storage audit PKG
+# Public-safe PKG build: verify icon staging and application branding.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ps4/**"
+      - ".github/workflows/build-ps4-pkg.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    container:
+      image: ubuntu:20.04
+    steps:
+      - name: Install build dependencies
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git make python3 python3-pil fonts-dejavu-core clang-12 lld-12 llvm-12 libicu66 libssl1.1 tar
+          ln -sf /usr/bin/ld.lld-12 /usr/local/bin/ld.lld
+          ln -sf /usr/bin/clang-12 /usr/local/bin/clang
+          ln -sf /usr/bin/clang++-12 /usr/local/bin/clang++
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Checkout OpenOrbis source sample
+        uses: actions/checkout@v4
+        with:
+          repository: OpenOrbis/OpenOrbis-PS4-Toolchain
+          ref: v0.5.4
+          path: oosdk-source
+      - name: Install OpenOrbis release toolchain
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/oosdk"
+          curl -fL --retry 3 "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o /tmp/oosdk.tar.gz
+          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  /tmp/oosdk.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/oosdk.tar.gz -C "$GITHUB_WORKSPACE/oosdk"
+          echo "Extracted archive top-level entries:"
+          tar -tzf /tmp/oosdk.tar.gz | sed -n '1,25p'
+          SDK_ROOT="$(find "$GITHUB_WORKSPACE/oosdk" -name link.x -type f -printf '%h\n' | head -n 1)"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "Could not locate link.x; extracted files:"
+            find "$GITHUB_WORKSPACE/oosdk" -maxdepth 4 -type d -print
+            exit 1
+          fi
+          test -d "$SDK_ROOT/bin/linux"
+          test -f "$SDK_ROOT/bin/linux/create-fself"
+          test -f "$SDK_ROOT/bin/linux/create-gp4"
+          echo "OO_PS4_TOOLCHAIN=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/bin/linux" >> "$GITHUB_PATH"
+          echo "OpenOrbis SDK root: $SDK_ROOT"
+      - name: Prepare native safe-cache and storage-audit package from upstream sample
+        run: |
+          mkdir -p build
+          cp -a oosdk-source/samples/hello_world build/ps4app
+          sed -i 's/^TITLE       :=.*/TITLE       := PS4 SMART CLEANER/' build/ps4app/Makefile
+          sed -i 's/^TITLE_ID    :=.*/TITLE_ID    := CLNR00001/' build/ps4app/Makefile
+          sed -i 's/^VERSION     :=.*/VERSION     := 1.01/' build/ps4app/Makefile
+          sed -i 's/^CONTENT_ID  :=.*/CONTENT_ID  := IV0000-CLNR00001_00-PS4CLEANER000000/' build/ps4app/Makefile
+          # Include the real OpenOrbis runtime modules and valid about-screen PRX.
+          # A one-byte placeholder right.sprx is not a valid PS4 module.
+          mkdir -p build/ps4app/sce_sys/about build/ps4app/sce_module
+          cp oosdk-source/samples/piglet/sce_sys/about/right.sprx build/ps4app/sce_sys/about/right.sprx
+          cp oosdk-source/samples/piglet/sce_module/libc.prx build/ps4app/sce_module/libc.prx
+          cp oosdk-source/samples/piglet/sce_module/libSceFios2.prx build/ps4app/sce_module/libSceFios2.prx
+          test -s build/ps4app/sce_sys/about/right.sprx
+          test -s build/ps4app/sce_module/libc.prx
+          test -s build/ps4app/sce_module/libSceFios2.prx
+          cp ps4/make_gp4.py build/ps4app/make_gp4.py
+          cp ps4/branding.h build/ps4app/branding.h
+          mkdir -p build/ps4app/ps4app
+          rm -f build/ps4app/ps4app/main.cpp
+          cp ps4/ps4app.cpp build/ps4app/ps4app/ps4app.cpp
+          cp ps4/controller.cpp build/ps4app/ps4app/controller.cpp
+          cp ps4/controller.h build/ps4app/ps4app/controller.h
+          # Compile the OpenOrbis helper implementations used by the PS4 UI.
+          cp oosdk-source/samples/_common/graphics.cpp build/ps4app/ps4app/graphics.cpp
+          cp oosdk-source/samples/_common/png.cpp build/ps4app/ps4app/png.cpp
+          sed -i 's#../../_common/log.h#log.h#' build/ps4app/ps4app/controller.cpp
+          mkdir -p build/ps4app/assets/info
+          cp ps4/assets/info/developer.txt build/ps4app/assets/info/developer.txt
+          # Build the PS4 home-screen icon from the approved SMART CLEANER artwork.
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          from pathlib import Path
+          source = Image.open("ps4/assets/images/ui.png").convert("RGB")
+          # Use the left branded panel (cleaner emblem and product title), not the old generic icon.
+          icon = source.crop((240, 180, 800, 740)).resize((512, 512), getattr(Image, "Resampling", Image).LANCZOS)
+          d = ImageDraw.Draw(icon)
+          d.rectangle((5, 5, 506, 506), outline="#00d9ff", width=8)
+          Path("build/ps4app/sce_sys").mkdir(parents=True, exist_ok=True)
+          icon.save("build/ps4app/sce_sys/icon0.png", format="PNG", optimize=True)
+          assert Image.open("build/ps4app/sce_sys/icon0.png").size == (512, 512)
+          PY
+          # Use the approved bitmap artwork; the Arabic shaping is already rasterized.
+          mkdir -p build/ps4app/assets/images
+          python3 ps4/prepare_ui.py build/ps4app/assets/images/ui.png
+          test -s build/ps4app/assets/images/ui.png
+
+      - name: Compile and package
+        working-directory: build/ps4app
+        run: |
+          # Preserve the full compiler and package output for diagnosis if this step fails.
+          exec > "$GITHUB_WORKSPACE/build-diagnostics.log" 2>&1
+          set -x
+          sed -i 's/^LIBS[[:space:]]*:=[[:space:]]*.*/LIBS        := -lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceUserService/' Makefile
+          sed -i 's#^CFLAGS[[:space:]]*:=#CFLAGS      := -I$(COMMONDIR) #' Makefile
+          sed -i 's#^CXXFLAGS[[:space:]]*:=#CXXFLAGS    := -I$(COMMONDIR) #' Makefile
+          # Replace the upstream create-gp4 call: build an explicit nested
+          # <rootdir> tree so PkgTool.Core can resolve sce_sys and subfolders.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("Makefile")
+          lines = p.read_text().splitlines()
+          for i, line in enumerate(lines):
+              if "create-gp4 -out" in line and "--files" in line:
+                  lines[i] = '\tpython3 make_gp4.py --content-id=$(CONTENT_ID) --files "$^"'
+                  break
+          else:
+              raise SystemExit("Could not find create-gp4 recipe in Makefile")
+          p.write_text("\n".join(lines) + "\n")
+          PY
+          make
+          test -s ps4app/x64/Debug/ps4app.elf
+          strings ps4app/x64/Debug/ps4app.elf | grep -F "PS4 SMART CLEANER"
+          strings ps4app/x64/Debug/ps4app.elf | grep -F "Developer:"
+          PKG=IV0000-CLNR00001_00-PS4CLEANER000000.pkg
+          test -s "$PKG"
+          # Extract the inner PFS explicitly, then inspect the app's uroot tree.
+          mkdir -p "$GITHUB_WORKSPACE/build/pkg-verify"
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_extractinnerpfs "$PKG" "$GITHUB_WORKSPACE/build/pkg-verify/inner.pfs"
+          mkdir -p "$GITHUB_WORKSPACE/build/pkg-verify/pfs"
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pfs_extract --verbose "$GITHUB_WORKSPACE/build/pkg-verify/inner.pfs" "$GITHUB_WORKSPACE/build/pkg-verify/pfs"
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import os
+          root = Path(os.environ["GITHUB_WORKSPACE"]) / "build/pkg-verify/pfs"
+          app_root = root / "uroot"
+          if not app_root.is_dir():
+              raise SystemExit(f"VERIFY FAILED: missing uroot directory; extracted tree: {[str(p.relative_to(root)) for p in root.rglob('*')]}")
+          required = [
+              "eboot.bin",
+              "sce_sys/about/right.sprx",
+              "sce_module/libc.prx",
+              "sce_module/libSceFios2.prx",
+              "assets/images/ui.png",
+              "assets/info/developer.txt",
+          ]
+          for rel in required:
+              p = app_root / rel
+              if not p.is_file() or p.stat().st_size == 0:
+                  raise SystemExit(f"VERIFY FAILED: missing or empty uroot/{rel}")
+              print(f"VERIFIED uroot/{rel}: {p.stat().st_size} bytes")
+          ui = Image.open(app_root / "assets/images/ui.png")
+          if ui.size != (1920, 1080):
+              raise SystemExit(f"VERIFY FAILED: UI size is {ui.size}, expected (1920, 1080)")
+          print(f"VERIFIED UI dimensions: {ui.width}x{ui.height}")
+          # param.sfo and icon0.png are PKG metadata entries; inspect the PKG entry table.
+          PY
+          "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core" pkg_listentries "$PKG" | tee "$GITHUB_WORKSPACE/build/pkg-verify/pkg-entries.txt"
+          grep -F "PARAM_SFO" "$GITHUB_WORKSPACE/build/pkg-verify/pkg-entries.txt"
+          grep -F "ICON0_PNG" "$GITHUB_WORKSPACE/build/pkg-verify/pkg-entries.txt"
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-SMART-CLEANER-build-diagnostics
+          path: build-diagnostics.log
+          if-no-files-found: ignore
+      - name: Publish safe cache and storage audit PKG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-SMART-CLEANER-safe-cache-storage-audit-PKG
+          path: build/ps4app/IV0000-CLNR00001_00-PS4CLEANER000000.pkg
+          if-no-files-found: error
