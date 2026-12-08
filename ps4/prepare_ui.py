@@ -18,11 +18,12 @@ def main() -> int:
         raise SystemExit(f"Missing approved interface artwork: {SOURCE}")
 
     source = Image.open(SOURCE).convert("RGB")
-    fitted = source.copy()
+    scale = min(SIZE[0] / source.width, SIZE[1] / source.height)
+    fitted_size = (int(round(source.width * scale)), int(round(source.height * scale)))
     resampling = getattr(Image, "Resampling", Image)
-    fitted.thumbnail(SIZE, resample=resampling.LANCZOS)
+    fitted = source.resize(fitted_size, resample=resampling.LANCZOS)
 
-    # Center the complete image on a 1080p canvas without stretching/cropping.
+    # Preserve the entire artwork and its aspect ratio; pad only a possible 1px edge.
     canvas = Image.new("RGB", SIZE, source.getpixel((0, 0)))
     canvas.paste(fitted, ((SIZE[0] - fitted.width) // 2, (SIZE[1] - fitted.height) // 2))
     output.parent.mkdir(parents=True, exist_ok=True)
