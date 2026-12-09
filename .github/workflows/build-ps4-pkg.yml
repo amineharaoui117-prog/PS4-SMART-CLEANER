@@ -4,7 +4,7 @@ name: Build PS4 SMART CLEANER safe cache and storage audit PKG
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'fix/**']
     paths:
       - "ps4/**"
       - ".github/workflows/build-ps4-pkg.yml"
