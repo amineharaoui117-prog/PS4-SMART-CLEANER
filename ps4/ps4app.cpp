@@ -11,8 +11,6 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
-#include <orbis/MsgDialog.h>
-#include <orbis/Sysmodule.h>
 #include <orbis/libkernel.h>
 #include "../branding.h"
 #include <sstream>
@@ -156,142 +154,67 @@ static void audit_storage_mounts(void) {
     printf("This checks mount access and free-space metadata only; it is not a SMART/bad-sector test.\n");
     for (int i = 0; mounts[i]; ++i) report_filesystem(mounts[i]);
 }
-/* Native PS4 developer-information dialog.
- * Sysmodule entry points are resolved from libSceSysmodule at runtime:
- * OpenOrbis v0.5.4 declares these APIs but ships no linkable Sysmodule stubs.
+/* In-app result overlay: no system message-dialog modules are loaded.
+ * A compact built-in 5x7 font keeps the result panel independent of PRX dialogs.
  */
-typedef uint32_t (*SysLoadInternalFn)(OrbisSysModuleInternal);
-typedef int32_t (*SysLoadFn)(OrbisSysModule);
-typedef int32_t (*SysUnloadInternalFn)(OrbisSysModuleInternal);
-typedef int32_t (*SysUnloadFn)(OrbisSysModule);
-typedef int32_t (*DialogInitFn)(void);
-typedef int32_t (*DialogOpenFn)(const OrbisMsgDialogParam *);
-typedef OrbisCommonDialogStatus (*DialogStatusFn)(void);
-typedef int32_t (*DialogResultFn)(OrbisMsgDialogResult *);
-typedef int32_t (*DialogCloseFn)(void);
-typedef int32_t (*DialogTermFn)(void);
+static int message_active = 0;
+static char active_message[512];
 
-static int find_loaded_module(const char *wanted) {
-    OrbisKernelModule ids[128];
-    size_t count = 0;
-    if (sceKernelGetModuleList(ids, 128, &count) != 0 || count > 128) return -1;
-    for (size_t i = 0; i < count; ++i) {
-        OrbisKernelModuleInfo info;
-        memset(&info, 0, sizeof(info));
-        info.size = sizeof(info);
-        if (sceKernelGetModuleInfo(ids[i], &info) != 0) continue;
-        const char *leaf = strrchr(info.name, '/');
-        leaf = leaf ? leaf + 1 : info.name;
-        size_t n = strlen(wanted);
-        if (!strncmp(leaf, wanted, n) &&
-            (!leaf[n] || !strcmp(leaf + n, ".sprx") || !strcmp(leaf + n, ".prx")))
-            return (int)ids[i];
+static const unsigned char *glyph5x7(char c) {
+    static const unsigned char blank[7]={0,0,0,0,0,0,0};
+    static const unsigned char font[36][7]={
+      {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},
+      {30,1,1,14,1,1,30},{2,6,10,18,31,2,2},{31,16,16,30,1,1,30},
+      {14,16,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},
+      {14,17,17,15,1,1,14},
+      {14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{14,17,16,16,16,17,14},
+      {30,17,17,17,17,17,30},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},
+      {14,17,16,23,17,17,15},{17,17,17,31,17,17,17},{14,4,4,4,4,4,14},
+      {7,2,2,2,18,18,12},{17,18,20,24,20,18,17},{16,16,16,16,16,16,31},
+      {17,27,21,21,17,17,17},{17,25,21,19,17,17,17},{14,17,17,17,17,17,14},
+      {30,17,17,30,16,16,16},{14,17,17,17,21,18,13},{30,17,17,30,20,18,17},
+      {15,16,16,14,1,1,30},{31,4,4,4,4,4,4},{17,17,17,17,17,17,14},
+      {17,17,17,17,17,10,4},{17,17,17,21,21,21,10},{17,17,10,4,10,17,17},
+      {17,17,10,4,4,4,4},{31,1,2,4,8,16,31}
+    };
+    if(c>='0'&&c<='9') return font[(int)(c-'0')];
+    if(c>='A'&&c<='Z') return font[10+(int)(c-'A')];
+    return blank;
+}
+static void draw_text5(Scene2D *scene,const char *text,int x,int y,int scale,Color color) {
+    for(;*text;++text,x+=6*scale) {
+        char c=*text;
+        if(c>='a'&&c<='z') c=(char)(c-'a'+'A');
+        const unsigned char *g=glyph5x7(c);
+        for(int row=0;row<7;++row) for(int col=0;col<5;++col)
+            if(g[row]&(1u<<(4-col)))
+                scene->DrawRectangle(x+col*scale,y+row*scale,scale,scale,color);
     }
-    return -1;
 }
-
-static int resolve_dialog_symbol(int module, const char *name, void *target, size_t size) {
-    void *address = NULL;
-    if (module < 0 || size != sizeof(address) ||
-        sceKernelDlsym(module, name, &address) != 0 || !address) return -1;
-    memcpy(target, &address, size);
-    return 0;
-}
-
 static void show_message_window(const char *message_text) {
-    int common_owned = 0, message_owned = 0;
-    int common_module, message_module;
-    int32_t sysmodule_module;
-    SysLoadInternalFn sys_load_internal = NULL;
-    SysLoadFn sys_load = NULL;
-    SysUnloadInternalFn sys_unload_internal = NULL;
-    SysUnloadFn sys_unload = NULL;
-    DialogInitFn common_init = NULL, dialog_init = NULL;
-    DialogOpenFn dialog_open = NULL;
-    DialogStatusFn dialog_status = NULL;
-    DialogStatusFn dialog_update = NULL;
-    DialogResultFn dialog_result = NULL;
-    DialogCloseFn dialog_close = NULL;
-    DialogTermFn dialog_term = NULL;
-    OrbisMsgDialogParam param;
-    OrbisMsgDialogUserMessageParam user;
-    OrbisMsgDialogResult result;
-    char message[256];
-
-    /* OpenOrbis v0.5.4 has declarations but no libSceSysmodule.a stubs.
-       Load the system PRX through libkernel and resolve its exported APIs. */
-    sysmodule_module = (int32_t)sceKernelLoadStartModule(
-        "libSceSysmodule.sprx", 0, NULL, 0, NULL, NULL);
-    if (sysmodule_module < 0) return;
-    if (resolve_dialog_symbol(sysmodule_module, "sceSysmoduleLoadModuleInternal",
-                              &sys_load_internal, sizeof(sys_load_internal)) != 0 ||
-        resolve_dialog_symbol(sysmodule_module, "sceSysmoduleLoadModule",
-                              &sys_load, sizeof(sys_load)) != 0 ||
-        resolve_dialog_symbol(sysmodule_module, "sceSysmoduleUnloadModuleInternal",
-                              &sys_unload_internal, sizeof(sys_unload_internal)) != 0 ||
-        resolve_dialog_symbol(sysmodule_module, "sceSysmoduleUnloadModule",
-                              &sys_unload, sizeof(sys_unload)) != 0) return;
-
-    common_module = find_loaded_module("libSceCommonDialog");
-    if (common_module < 0) {
-        if (sys_load_internal(ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG) != 0) return;
-        common_owned = 1;
-        common_module = find_loaded_module("libSceCommonDialog");
-    }
-    if (resolve_dialog_symbol(common_module, "sceCommonDialogInitialize",
-                              &common_init, sizeof(common_init)) != 0) goto cleanup;
-    if (common_init() != 0) goto cleanup;
-
-    message_module = find_loaded_module("libSceMsgDialog");
-    if (message_module < 0) {
-        if (sys_load(ORBIS_SYSMODULE_MESSAGE_DIALOG) != 0) goto cleanup;
-        message_owned = 1;
-        message_module = find_loaded_module("libSceMsgDialog");
-    }
-    if (resolve_dialog_symbol(message_module, "sceMsgDialogInitialize",
-                              &dialog_init, sizeof(dialog_init)) != 0 ||
-        resolve_dialog_symbol(message_module, "sceMsgDialogOpen",
-                              &dialog_open, sizeof(dialog_open)) != 0 ||
-        resolve_dialog_symbol(message_module, "sceMsgDialogGetStatus",
-                              &dialog_status, sizeof(dialog_status)) != 0 ||
-        resolve_dialog_symbol(message_module, "sceMsgDialogUpdateStatus",
-                              &dialog_update, sizeof(dialog_update)) != 0 ||
-        resolve_dialog_symbol(message_module, "sceMsgDialogGetResult",
-                              &dialog_result, sizeof(dialog_result)) != 0 ||
-        resolve_dialog_symbol(message_module, "sceMsgDialogClose",
-                              &dialog_close, sizeof(dialog_close)) != 0 ||
-        resolve_dialog_symbol(message_module, "sceMsgDialogTerminate",
-                              &dialog_term, sizeof(dialog_term)) != 0) goto cleanup;
-
-    memset(&param, 0, sizeof(param));
-    memset(&user, 0, sizeof(user));
-    memset(&result, 0, sizeof(result));
-    snprintf(message, sizeof(message), "%s", message_text ? message_text : "PS4 SMART CLEANER");
-    user.buttonType = ORBIS_MSG_DIALOG_BUTTON_TYPE_OK;
-    user.msg = message;
-    param.baseParam.size = sizeof(param.baseParam);
-    param.baseParam.magic = ORBIS_COMMON_DIALOG_MAGIC_NUMBER;
-    param.size = sizeof(param);
-    param.mode = ORBIS_MSG_DIALOG_MODE_USER_MSG;
-    param.userMsgParam = &user;
-
-    if (dialog_init() == 0) {
-        if (dialog_open(&param) == 0) {
-            while (dialog_status() == ORBIS_COMMON_DIALOG_STATUS_RUNNING) {
-                dialog_update();
-                sceKernelUsleep(100000);
-            }
-            dialog_result(&result);
-            dialog_close();
-        }
-        dialog_term();
-    }
-
-cleanup:
-    if (message_owned) sys_unload(ORBIS_SYSMODULE_MESSAGE_DIALOG);
-    if (common_owned) sys_unload_internal(ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG);
+    snprintf(active_message,sizeof(active_message),"%s",message_text?message_text:"OPERATION FINISHED");
+    message_active=1;
 }
-
+static void draw_message_overlay(Scene2D *scene) {
+    Color panel={2,12,38}, cyan={0,225,255}, white={240,248,255}, muted={120,205,230};
+    scene->DrawRectangle(250,300,1420,480,panel);
+    scene->DrawRectangle(250,300,1420,7,cyan);
+    scene->DrawRectangle(250,773,1420,7,cyan);
+    scene->DrawRectangle(250,300,7,480,cyan);
+    scene->DrawRectangle(1663,300,7,480,cyan);
+    draw_text5(scene,"OPERATION RESULT",330,345,5,cyan);
+    int y=440;
+    char line[96]; size_t used=0;
+    for(const char *p=active_message; ; ++p) {
+        if(*p=='\\n'||*p=='\\0') {
+            line[used]='\\0';
+            if(used) draw_text5(scene,line,330,y,4,white);
+            y+=54; used=0;
+            if(*p=='\\0'||y>690) break;
+        } else if(used<sizeof(line)-1) line[used++]=*p;
+    }
+    draw_text5(scene,"PRESS X TO CONTINUE",330,720,3,muted);
+}
 static void show_developer_window(void) {
     char text[256];
     snprintf(text, sizeof(text),
@@ -330,8 +253,12 @@ static void draw_outline(Scene2D *scene, int x, int y, int w, int h, Color color
 static void draw_frame(Scene2D *scene, PNG *background, int selected) {
     Color cyan = { 0, 225, 255 };
     background->Draw(scene, 0, 0);
-    /* A compact side marker replaces the large rectangular focus frame. */
-    scene->DrawRectangle(1038, 160 + selected * 140, 12, 118, cyan);
+    if (message_active) {
+        draw_message_overlay(scene);
+        return;
+    }
+    /* Focus the actual left-hand icon in each of the five menu rows. */
+    draw_outline(scene, 952, 244 + selected * 132, 104, 104, cyan);
 }
 
 int main(void) {
@@ -361,41 +288,44 @@ int main(void) {
     int selected = 0;
     int running = 1;
     while (running) {
-        /* Poll once per frame. Failed reads cannot become phantom key presses. */
+        /* O exits only. X opens an action result or dismisses its in-app panel. */
         if (controller->Poll()) {
-            if (controller->DpadUpPressed()) {
-                if (selected > 0) --selected;
-            } else if (controller->DpadDownPressed()) {
-                if (selected < 4) ++selected;
-            }
-
             if (controller->CirclePressed()) {
                 running = 0;
-            } else if (controller->XPressed()) {
-                if (selected == 0) {
-                    clean_private_cache();
-                    char result[256];
-                    snprintf(result, sizeof(result),
-                             "Private cache cleanup finished.\nFiles removed: %llu\nSpace released: %llu KB\nSkipped: %llu\nOnly the app-owned cache was touched.",
-                             cleaned_files, cleaned_bytes / 1024ULL, clean_skipped);
-                    show_message_window(result);
-                } else if (selected == 1) {
-                    audit_storage_mounts();
-                    show_message_window("Storage audit completed.\nRead-only filesystem capacity and free-space metadata only.\nNo SMART test, bad-sector scan, or disk repair was performed.");
-                } else if (selected == 2) {
-                    clean_private_temp();
-                    char result[256];
-                    snprintf(result, sizeof(result),
-                             "Private temporary-file cleanup finished.\nFiles removed: %llu\nSpace released: %llu KB\nSkipped: %llu\nOnly the app-owned tmp folder was touched.",
-                             cleaned_files, cleaned_bytes / 1024ULL, clean_skipped);
-                    show_message_window(result);
-                } else if (selected == 3) {
-                    show_settings_window();
-                } else if (selected == 4) {
+            } else if (message_active) {
+                if (controller->XPressed()) message_active = 0;
+            } else {
+                if (controller->DpadUpPressed()) {
+                    if (selected > 0) --selected;
+                } else if (controller->DpadDownPressed()) {
+                    if (selected < 4) ++selected;
+                }
+                if (controller->XPressed()) {
+                    if (selected == 0) {
+                        clean_private_cache();
+                        char result[256];
+                        snprintf(result, sizeof(result),
+                                 "PRIVATE CACHE CLEANUP FINISHED\\nFILES REMOVED: %llu\\nSPACE RELEASED: %llu KB\\nSKIPPED: %llu\\nONLY APP CACHE WAS TOUCHED",
+                                 cleaned_files, cleaned_bytes / 1024ULL, clean_skipped);
+                        show_message_window(result);
+                    } else if (selected == 1) {
+                        audit_storage_mounts();
+                        show_message_window("STORAGE AUDIT COMPLETED\\nREAD ONLY FILESYSTEM METADATA\\nNO SMART TEST OR DISK REPAIR");
+                    } else if (selected == 2) {
+                        clean_private_temp();
+                        char result[256];
+                        snprintf(result, sizeof(result),
+                                 "TEMP FILE CLEANUP FINISHED\\nFILES REMOVED: %llu\\nSPACE RELEASED: %llu KB\\nSKIPPED: %llu\\nONLY APP TEMP FOLDER TOUCHED",
+                                 cleaned_files, cleaned_bytes / 1024ULL, clean_skipped);
+                        show_message_window(result);
+                    } else if (selected == 3) {
+                        show_settings_window();
+                    } else if (selected == 4) {
+                        show_developer_window();
+                    }
+                } else if (controller->StartPressed()) {
                     show_developer_window();
                 }
-            } else if (controller->StartPressed()) {
-                show_developer_window();
             }
         }
         draw_frame(scene, background, selected);
