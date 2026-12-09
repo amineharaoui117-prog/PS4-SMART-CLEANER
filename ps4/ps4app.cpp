@@ -103,13 +103,18 @@ static void scan_dir(const char *path, int depth) {
 #define CLEAN_MAX_DEPTH 6
 #define CLEAN_MAX_FILES 10000
 static unsigned long long cleaned_bytes, cleaned_files, clean_skipped;
+static int clean_error_code = 0;
 static int ensure_owned_directory(const char *path) {
     struct stat st;
-    if (lstat("/data", &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) return 0;
-    if (mkdir(OWN_CACHE_PARENT, 0700) != 0 && errno != EEXIST) return 0;
-    if (lstat(OWN_CACHE_PARENT, &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) return 0;
-    if (mkdir(path, 0700) != 0 && errno != EEXIST) return 0;
-    if (lstat(path, &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) return 0;
+    clean_error_code = 0;
+    if (lstat("/data", &st) != 0) { clean_error_code = errno; return 0; }
+    if (!S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) { clean_error_code = ENOTDIR; return 0; }
+    if (mkdir(OWN_CACHE_PARENT, 0700) != 0 && errno != EEXIST) { clean_error_code = errno; return 0; }
+    if (lstat(OWN_CACHE_PARENT, &st) != 0) { clean_error_code = errno; return 0; }
+    if (!S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) { clean_error_code = ENOTDIR; return 0; }
+    if (mkdir(path, 0700) != 0 && errno != EEXIST) { clean_error_code = errno; return 0; }
+    if (lstat(path, &st) != 0) { clean_error_code = errno; return 0; }
+    if (!S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) { clean_error_code = ENOTDIR; return 0; }
     return 1;
 }
 static void clean_owned_cache_dir(const char *path, int depth) {
@@ -132,8 +137,9 @@ static void clean_owned_cache_dir(const char *path, int depth) {
 }
 static void clean_owned_folder(const char *path, const char *label) {
     cleaned_bytes = cleaned_files = clean_skipped = 0;
+    clean_error_code = 0;
     if (!ensure_owned_directory(path)) {
-        printf("%s unavailable; no files changed.\n", label);
+        printf("%s unavailable; errno=%d. No files changed.\n", label, clean_error_code);
         return;
     }
     clean_owned_cache_dir(path, 0);
@@ -253,14 +259,12 @@ static void draw_outline(Scene2D *scene, int x, int y, int w, int h, Color color
 }
 
 static void draw_frame(Scene2D *scene, PNG *background, int selected) {
-    Color cyan = { 0, 225, 255 };
+    (void)selected;
     background->Draw(scene, 0, 0);
     if (message_active) {
         draw_message_overlay(scene);
         return;
     }
-    /* Focus the actual left-hand icon in each of the five menu rows. */
-    draw_outline(scene, 952, 244 + selected * 132, 104, 104, cyan);
 }
 
 int main(void) {
@@ -304,9 +308,15 @@ int main(void) {
                     if (selected == 0) {
                         clean_private_cache();
                         char result[256];
-                        snprintf(result, sizeof(result),
-                                 "PRIVATE CACHE CLEANUP FINISHED\nFILES REMOVED: %llu\nSPACE RELEASED: %llu KB\nSKIPPED: %llu\nONLY APP CACHE WAS TOUCHED",
-                                 cleaned_files, cleaned_bytes / 1024ULL, clean_skipped);
+                        if (clean_error_code) {
+                            snprintf(result, sizeof(result),
+                                     "PRIVATE CACHE CLEANUP FAILED\nERROR CODE: %d\nNO FILES WERE CHANGED\nCHECK /DATA ACCESS PERMISSIONS",
+                                     clean_error_code);
+                        } else {
+                            snprintf(result, sizeof(result),
+                                     "PRIVATE CACHE CLEANUP FINISHED\nFILES REMOVED: %llu\nSPACE RELEASED: %llu KB\nSKIPPED: %llu\nONLY APP CACHE WAS TOUCHED",
+                                     cleaned_files, cleaned_bytes / 1024ULL, clean_skipped);
+                        }
                         show_message_window(result);
                     } else if (selected == 1) {
                         audit_storage_mounts();
@@ -314,9 +324,15 @@ int main(void) {
                     } else if (selected == 2) {
                         clean_private_temp();
                         char result[256];
-                        snprintf(result, sizeof(result),
-                                 "TEMP FILE CLEANUP FINISHED\nFILES REMOVED: %llu\nSPACE RELEASED: %llu KB\nSKIPPED: %llu\nONLY APP TEMP FOLDER TOUCHED",
-                                 cleaned_files, cleaned_bytes / 1024ULL, clean_skipped);
+                        if (clean_error_code) {
+                            snprintf(result, sizeof(result),
+                                     "TEMP CLEANUP FAILED\nERROR CODE: %d\nNO FILES WERE CHANGED\nCHECK /DATA ACCESS PERMISSIONS",
+                                     clean_error_code);
+                        } else {
+                            snprintf(result, sizeof(result),
+                                     "TEMP FILE CLEANUP FINISHED\nFILES REMOVED: %llu\nSPACE RELEASED: %llu KB\nSKIPPED: %llu\nONLY APP TEMP FOLDER TOUCHED",
+                                     cleaned_files, cleaned_bytes / 1024ULL, clean_skipped);
+                        }
                         show_message_window(result);
                     } else if (selected == 3) {
                         show_settings_window();
