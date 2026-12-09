@@ -15,6 +15,14 @@
 #include "../branding.h"
 #include <sstream>
 
+/* Declare graphics/controller types before the in-app overlay helpers. */
+#include <orbis/Pad.h>
+#include <orbis/UserService.h>
+#include "graphics.h"
+#include "png.h"
+#include "controller.h"
+#include "log.h"
+
 
 #define MAX_DEPTH 8
 #define MAX_FILES 100000
@@ -232,12 +240,6 @@ static void show_settings_window(void) {
         "Storage inspection is read-only; no SMART test or disk repair is performed.");
 }
 
-#include <orbis/Pad.h>
-#include <orbis/UserService.h>
-#include "graphics.h"
-#include "png.h"
-#include "controller.h"
-#include "log.h"
 
 std::stringstream debugLogStream;
 static int frameID = 0;
