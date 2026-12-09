@@ -206,11 +206,11 @@ static void draw_message_overlay(Scene2D *scene) {
     int y=440;
     char line[96]; size_t used=0;
     for(const char *p=active_message; ; ++p) {
-        if(*p=='\\n'||*p=='\\0') {
-            line[used]='\\0';
+        if(*p=='\n'||*p=='\0') {
+            line[used]='\0';
             if(used) draw_text5(scene,line,330,y,4,white);
             y+=54; used=0;
-            if(*p=='\\0'||y>690) break;
+            if(*p=='\0'||y>690) break;
         } else if(used<sizeof(line)-1) line[used++]=*p;
     }
     draw_text5(scene,"PRESS X TO CONTINUE",330,720,3,muted);
@@ -268,9 +268,7 @@ int main(void) {
        not 192 MiB, and keep the count aligned with FrameBufferSwap(). */
     if (!scene->Init(0x02000000, 2)) {
         fprintf(stderr, "[STARTUP ERROR] Video/Scene2D initialization failed. Check PS4 video output and OpenOrbis graphics modules.\n");
-        /* Use the native system dialog as a fallback when the custom TV renderer
-           cannot start, so the user gets a visible reason instead of silent exit. */
-        show_message_window("PS4 SMART CLEANER - STARTUP ERROR\n\nCould not initialize the TV display (Scene2D).\n\nCheck the HDMI/TV output and restart the application.\nIf this repeats, send the startup log to the developer.");
+        /* Display output is unavailable, so report the failure to the debug log. */
         return 1;
     }
     /* The OpenOrbis Scene2D helper does not initialize its active buffer index.
@@ -281,7 +279,7 @@ int main(void) {
     Controller *controller = new Controller();
     if (!controller->Init(-1)) {
         fprintf(stderr, "[STARTUP ERROR] DualShock 4 initialization failed. Pad library or active-user controller handle could not be opened.\n");
-        show_message_window("PS4 SMART CLEANER - STARTUP ERROR\n\nCould not initialize the DualShock 4 controller.\n\nMake sure the controller is paired, press the PS button, and sign in to an active PS4 user. Then close and restart this application.\n\nNo cleaning operation was started.");
+        /* Controller startup failed; do not enter the main UI without input. */
         return 2;
     }
     PNG *background = new PNG("/app0/assets/images/ui.png");
@@ -305,17 +303,17 @@ int main(void) {
                         clean_private_cache();
                         char result[256];
                         snprintf(result, sizeof(result),
-                                 "PRIVATE CACHE CLEANUP FINISHED\\nFILES REMOVED: %llu\\nSPACE RELEASED: %llu KB\\nSKIPPED: %llu\\nONLY APP CACHE WAS TOUCHED",
+                                 "PRIVATE CACHE CLEANUP FINISHED\nFILES REMOVED: %llu\nSPACE RELEASED: %llu KB\nSKIPPED: %llu\nONLY APP CACHE WAS TOUCHED",
                                  cleaned_files, cleaned_bytes / 1024ULL, clean_skipped);
                         show_message_window(result);
                     } else if (selected == 1) {
                         audit_storage_mounts();
-                        show_message_window("STORAGE AUDIT COMPLETED\\nREAD ONLY FILESYSTEM METADATA\\nNO SMART TEST OR DISK REPAIR");
+                        show_message_window("STORAGE AUDIT COMPLETED\nREAD ONLY FILESYSTEM METADATA\nNO SMART TEST OR DISK REPAIR");
                     } else if (selected == 2) {
                         clean_private_temp();
                         char result[256];
                         snprintf(result, sizeof(result),
-                                 "TEMP FILE CLEANUP FINISHED\\nFILES REMOVED: %llu\\nSPACE RELEASED: %llu KB\\nSKIPPED: %llu\\nONLY APP TEMP FOLDER TOUCHED",
+                                 "TEMP FILE CLEANUP FINISHED\nFILES REMOVED: %llu\nSPACE RELEASED: %llu KB\nSKIPPED: %llu\nONLY APP TEMP FOLDER TOUCHED",
                                  cleaned_files, cleaned_bytes / 1024ULL, clean_skipped);
                         show_message_window(result);
                     } else if (selected == 3) {
